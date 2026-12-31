@@ -135,7 +135,7 @@ textarea:focus-visible,
   box-shadow: var(--e-1);
   border-color: var(--border-quiet);
 }
-.topbar h2 {
+.topbar :is(h1, h2) {
   font-size: var(--fs-2xl);
   text-transform: none;
   letter-spacing: -0.02em;
@@ -240,7 +240,7 @@ textarea:focus-visible,
   border-radius: var(--r-md);
   font-size: var(--fs-base);
   padding: 10px 13px;
-  background: #fff;
+  background: var(--folha);
   color: var(--text);
   border-color: var(--border-quiet);
 }
@@ -269,7 +269,7 @@ textarea:focus-visible,
 .field select option,
 .select optgroup,
 .field select optgroup {
-  background: #fff;
+  background: var(--folha);
   color: var(--text);
 }
 
@@ -364,19 +364,19 @@ textarea:focus-visible,
   border-color: var(--border-quiet);
 }
 .tag.green {
-  color: #17683f;
+  color: var(--em-dia);
 }
 .tag.red {
-  color: #a3241c;
+  color: var(--vencido);
 }
 .tag.amber {
-  color: #7d5200;
+  color: var(--perto);
 }
 .tag.blue {
-  color: #1f4fa3;
+  color: var(--muted);
 }
 .tag.orange {
-  color: #94480b;
+  color: var(--perto);
 }
 
 /*

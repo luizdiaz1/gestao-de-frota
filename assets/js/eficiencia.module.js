@@ -1204,33 +1204,20 @@
   function ultimaCompetenciaComDados() {
     return competencias.length ? competencias[0].mes : '';
   }
-  function vehicleBadgeHtml(placaValue) {
+  function mediaDoVeiculo(placaValue) {
     try {
       var placa = canonicalPlate(placaValue);
       if (!placa || !veiculosMes.length) return '';
       var registros = historicoPorPlaca(placa);
       if (!registros.length) return '';
       var ultimo = registros[registros.length - 1];
-      if (!ultimo.km_l) return '';
-      var cls = kmlClass(ultimo.km_l, cachedMeta);
-      return (
-        ' <span class="tag ' +
-        cls +
-        '" title="Eficiência (KM/L) em ' +
-        esc(monthLabel(ultimo.mes)) +
-        ' — meta ' +
-        fmtNum(cachedMeta, 2) +
-        '">' +
-        icone('fuel') +
-        ' ' +
-        fmtNum(ultimo.km_l, 1) +
-        ' KM/L</span>'
-      );
+      return ultimo.km_l ? fmtNum(ultimo.km_l, 1) : '';
     } catch (e) {
       return '';
     }
   }
-  function driverBadgeHtml(nome) {
+  // Média de km/L do motorista no último mês com registro
+  function mediaDoMotorista(nome) {
     try {
       if (!nome || !veiculosMes.length) return '';
       var alvo = clean(nome);
@@ -1259,15 +1246,7 @@
         kmls.reduce(function (s, k) {
           return s + k;
         }, 0) / kmls.length;
-      return (
-        '<div class="person-points-45" style="margin-top:8px"><span>Eficiência média (KM/L) — ' +
-        esc(monthLabel(ultimoMes)) +
-        '</span><strong class="tag-inline">' +
-        fmtNum(media, 1) +
-        '</strong><small>' +
-        (media >= cachedMeta ? 'acima da meta' : 'abaixo da meta') +
-        '</small></div>'
-      );
+      return fmtNum(media, 1);
     } catch (e) {
       return '';
     }
@@ -1377,8 +1356,8 @@
       '<div class="efi-aviso-confiabilidade">' +
       '  <strong>' +
       icone('triangle-alert') +
-      ' Este número é uma média aproximada, não exata.</strong>' +
-      '  <p>O sistema da operadora (fonte dos dados) tem falhas conhecidas de leitura de odômetro em alguns veículos todo mês, o que torna impossível calcular uma média 100% exata. O sistema corrige automaticamente os erros que consegue identificar com segurança (recalculando a partir dos abastecimentos individuais quando o resumo do próprio relatório vem inconsistente), mas uma margem de imprecisão residual é inevitável enquanto essas falhas do CTF não forem resolvidas na fonte.' +
+      ' Média aproximada</strong>' +
+      '  <p>Alguns hodômetros chegam com leitura errada da operadora. O sistema corrige o que consegue identificar, mas sobra uma pequena margem de erro.' +
       extra +
       '</p>' +
       '</div>'
@@ -1452,19 +1431,18 @@
       : '';
     return (
       '<div class="module-tools clean-tools efi-import-bar">' +
-      '<label class="btn primary efi-import-btn" for="efiFileInput">' +
+      '<label class="btn efi-import-btn" for="efiFileInput">' +
       (importBusy ? 'Processando...' : '' + icone('upload') + ' Importar Relatório Mensal') +
       '</label>' +
       '<input type="file" id="efiFileInput" accept=".xlsx,.xls,.csv" hidden ' +
       (importBusy ? 'disabled' : '') +
       ' />' +
-      '<button class="btn" id="efiRefreshBtn" type="button">Atualizar dados</button>' +
-      '<span class="muted efi-import-hint">Uma importação por mês — o sistema identifica o período e todos os veículos automaticamente.</span>' +
+      '<span class="muted efi-import-hint">Uma planilha por mês. O sistema identifica o período e os veículos.</span>' +
       '</div>' +
       erroHtml
     );
   }
-  function filtrosHtml() {
+  function filtrosHtml(lista) {
     var meses = mesesDisponiveis();
     var modelos = Array.from(
       new Set(
@@ -1479,7 +1457,7 @@
       '<button class="folder ' +
       (!selectedMonth ? 'active' : '') +
       '" data-mes="">' +
-      '<strong>Todas as competências</strong><small>visão geral</small></button>' +
+      '<strong>Todas as competências</strong></button>' +
       meses
         .slice()
         .reverse()
@@ -1491,7 +1469,7 @@
             esc(m) +
             '"><strong>' +
             esc(monthLabel(m)) +
-            '</strong><small>competência</small></button>'
+            '</strong></button>'
           );
         })
         .join('');
@@ -1520,67 +1498,33 @@
       folders +
       '</div>' +
       '<div class="module-tools clean-tools" style="margin-top:10px">' +
-      selModelo +
       inputPlaca +
+      motoristaSelectHtml(lista) +
+      selModelo +
       reverterBtn +
       '</div>'
     );
   }
-  // Uma pasta por motorista. O clique filtra a tela inteira.
-  function motoristaFoldersHtml(lista) {
-    var porMotorista = new Map();
-    lista.forEach(function (v) {
-      (v.motoristas || []).forEach(function (m) {
-        if (!porMotorista.has(m.nome)) porMotorista.set(m.nome, { registros: 0, veiculos: new Set(), kmls: [] });
-        var e = porMotorista.get(m.nome);
-        e.registros += m.ocorrencias;
-        e.veiculos.add(v.placa);
-        if (m.km_l) e.kmls.push(m.km_l);
-      });
-    });
-    var nomes = Array.from(porMotorista.keys()).sort();
+  function motoristaSelectHtml(lista) {
+    var nomes = Array.from(
+      new Set(
+        lista.flatMap(function (v) {
+          return (v.motoristas || []).map(function (m) {
+            return m.nome;
+          });
+        }),
+      ),
+    ).sort();
     if (!nomes.length) return '';
-    var totalBtn =
-      '<button class="folder ' +
-      (!filtroMotorista ? 'active' : '') +
-      '" data-motorista="">' +
-      '<strong>Todos os motoristas</strong><small>' +
-      nomes.length +
-      ' motorista(s)</small></button>';
-    var botoes = nomes
-      .map(function (nome) {
-        var e = porMotorista.get(nome);
-        var media = e.kmls.length
-          ? e.kmls.reduce(function (a, b) {
-              return a + b;
-            }, 0) / e.kmls.length
-          : null;
-        return (
-          '<button class="folder ' +
-          (clean(filtroMotorista) === clean(nome) ? 'active' : '') +
-          '" data-motorista="' +
-          esc(nome) +
-          '">' +
-          '<strong>' +
-          esc(nome) +
-          '</strong><small>' +
-          e.registros +
-          ' registro(s) · ' +
-          e.veiculos.size +
-          ' veículo(s)' +
-          (media ? ' · ' + fmtNum(media, 1) + ' KM/L' : '') +
-          '</small></button>'
-        );
-      })
-      .join('');
     return (
-      '<div class="clean-head" style="margin-top:16px"><h3>Motoristas</h3><small>' +
-      nomes.length +
-      '</small></div>' +
-      '<div class="folders" id="efiMotoristaFolders">' +
-      totalBtn +
-      botoes +
-      '</div>'
+      '<select class="select" id="efiFiltroMotorista" aria-label="Motorista"><option value="">Todos os motoristas</option>' +
+      nomes
+        .map(function (nome) {
+          var atual = clean(filtroMotorista) === clean(nome) ? ' selected' : '';
+          return '<option value="' + esc(nome) + '"' + atual + '>' + esc(nome) + '</option>';
+        })
+        .join('') +
+      '</select>'
     );
   }
   // Só os veículos que este motorista dirigiu, com os registros e o km/L dele.
@@ -2211,11 +2155,11 @@
   function drawCharts(lista, ranking) {
     destroyCharts();
     if (typeof window.Chart === 'undefined') return;
-    var GRID = '#e3e8ed',
-      TXT = '#5a6876',
-      YELLOW = '#1f4fa3',
-      GREEN = '#1c7c4c',
-      RED = '#b3261e';
+    var GRID = '#2c2c29',
+      TXT = '#b5afa3',
+      YELLOW = '#ffb400',
+      GREEN = '#32d074',
+      RED = '#ff7b74';
     var scalesTxt = {
       x: { ticks: { color: TXT }, grid: { color: GRID } },
       y: { ticks: { color: TXT }, grid: { color: GRID } },
@@ -2329,10 +2273,9 @@
       var root = document.getElementById('pageRoot');
       if (root)
         root.innerHTML =
-          '<div class="empty">Ocorreu um erro ao carregar o módulo de Eficiência Operacional. Veja o console (F12) para detalhes, ou clique em "Atualizar dados".</div>' +
-          '<div class="module-tools clean-tools"><button class="btn" id="efiRefreshBtn" type="button">Atualizar dados</button></div>';
+          '<div class="empty">Ocorreu um erro ao carregar o módulo de Eficiência Operacional. Veja o console (F12) para detalhes, ou clique em "Atualizar dados".</div>';
       var btn = document.getElementById('efiRefreshBtn');
-      if (btn) btn.addEventListener('click', refreshAppData);
+      if (btn) btn.onclick = refreshAppData;
     }
   }
   function renderInner() {
@@ -2365,12 +2308,11 @@
     }
 
     var lista = veiculosFiltrados();
-    var listaTodosMotoristas = veiculosFiltrados(true); // ignora o filtro de motorista, só pra montar as pastas
+    var listaTodosMotoristas = veiculosFiltrados(true); // ignora o filtro de motorista, só para montar o seletor
 
     var html = '';
     html += importBarHtml();
-    html += filtrosHtml();
-    html += motoristaFoldersHtml(listaTodosMotoristas);
+    html += filtrosHtml(listaTodosMotoristas);
 
     if (filtroMotorista) {
       html += motoristaFocoHtml(filtroMotorista, lista);
@@ -2437,12 +2379,12 @@
       });
     var refreshBtn = document.getElementById('efiRefreshBtn');
     if (refreshBtn)
-      refreshBtn.addEventListener('click', function () {
+      refreshBtn.onclick = function () {
         ensureMetaLoaded(true);
         loadAllData(true).then(function () {
           if (isActivePage()) render();
         });
-      });
+      };
 
     var editBtn = document.getElementById('efiEditMeta');
     var editBox = document.getElementById('efiMetaEditBox');
@@ -2484,12 +2426,10 @@
         selectedMonth = btn.dataset.mes || '';
         render();
       });
-    var motoristaFolders = document.getElementById('efiMotoristaFolders');
-    if (motoristaFolders)
-      motoristaFolders.addEventListener('click', function (ev) {
-        var btn = ev.target.closest('.folder');
-        if (!btn) return;
-        filtroMotorista = btn.dataset.motorista || '';
+    var selMotorista = document.getElementById('efiFiltroMotorista');
+    if (selMotorista)
+      selMotorista.addEventListener('change', function () {
+        filtroMotorista = selMotorista.value;
         render();
       });
     var selModelo = document.getElementById('efiFiltroModelo');
@@ -2614,7 +2554,7 @@
 
   window.EficienciaFrota = {
     render: render,
-    vehicleBadgeHtml: vehicleBadgeHtml,
-    driverBadgeHtml: driverBadgeHtml,
+    mediaDoVeiculo: mediaDoVeiculo,
+    mediaDoMotorista: mediaDoMotorista,
   };
 })();

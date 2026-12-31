@@ -371,7 +371,7 @@
           '<div class="empty">Não foi possível carregar os abastecimentos. Abra a tela de novo para tentar outra vez.</div>';
     }
   }
-  // números dos últimos 30 dias, usados pelo Dashboard e pelo assistente (null enquanto não carregou)
+  // números dos últimos 30 dias, usados pelo Painel e pelo assistente (null enquanto não carregou)
   function numeros() {
     if (!S.dados) return null;
     const l = K.filtrar(S.dados, { de: diaMenos(29), ate: diaMenos(0) }),
@@ -383,6 +383,46 @@
       texto: `Nos últimos 30 dias foram ${nf(e.n)} abastecimentos: ${nf(e.litros)} litros, ${brl(e.valor)}, preço médio de ${preco(e.medio)} por litro. Consumo medido da frota: ${nf(c.kml, 2)} km/L, com custo de ${brl(c.custo_km)} por km.`,
     };
   }
-  carregar().catch((e) => console.warn(e));
-  window.CombustivelFrota = { render, numeros };
+  // dados do Painel: período pedido, período anterior de mesmo tamanho e o recorte por veículo
+  function resumo(dias) {
+    if (!S.dados) return null;
+    const noPeriodo = K.filtrar(S.dados, { de: diaMenos(dias - 1), ate: diaMenos(0) });
+    const antes = K.filtrar(S.dados, { de: diaMenos(dias * 2 - 1), ate: diaMenos(dias) });
+    const consumo = K.consumo(noPeriodo);
+    const ultimoPorPlaca = new Map();
+    S.dados.filter(K.valido).forEach((a) => {
+      const ultimo = ultimoPorPlaca.get(a.placa);
+      if (!ultimo || a.data_evento > ultimo.data_evento) ultimoPorPlaca.set(a.placa, a);
+    });
+    const porChave = new Map(K.serie(noPeriodo, dias > 30 ? 'semana' : 'dia').map((p) => [p.chave, p]));
+    const colunas =
+      dias > 30
+        ? [...porChave.values()]
+        : Array.from({ length: dias }, (_, i) => {
+            const chave = diaMenos(dias - 1 - i);
+            return porChave.get(chave) || { chave, valor: 0, litros: 0 };
+          });
+    return {
+      atual: K.estatPreco(noPeriodo),
+      anterior: K.estatPreco(antes),
+      consumo: consumo.frota,
+      consumoAnterior: K.consumo(antes).frota,
+      porPlaca: new Map(consumo.veiculos.map((v) => [v.placa, v])),
+      ultimoPorPlaca,
+      colunas,
+    };
+  }
+  const ultimosDaPlaca = (placa, quantos) =>
+    (S.dados || [])
+      .filter((a) => a.placa === placa && K.valido(a))
+      .sort((a, b) => b.data_evento.localeCompare(a.data_evento))
+      .slice(0, quantos);
+  const gastoPorMes = () => new Map(K.serie(S.dados || [], 'mes').map((p) => [p.chave, p.valor]));
+
+  window.CombustivelFrota = { render, numeros, resumo, gastoPorMes, ultimosDaPlaca };
+  carregar()
+    .then(() => {
+      if (app()?.state.current === 'dashboard' && app().state.user) app().showPage('dashboard');
+    })
+    .catch((e) => console.warn(e));
 })();

@@ -995,7 +995,7 @@
     el.id = 'demo-badge';
     el.setAttribute('role', 'note');
     el.innerHTML =
-      '<strong>Demonstração</strong><span>Dados fictícios · salvos só neste navegador</span><button type="button" title="Voltar aos dados iniciais da demonstração">Restaurar dados</button>';
+      '<strong>Demonstração</strong><span>Dados fictícios</span><button type="button" title="Voltar aos dados iniciais da demonstração">Restaurar dados</button>';
     var st = document.createElement('style');
     st.textContent =
       '#demo-badge{position:fixed;left:50%;transform:translateX(-50%);bottom:10px;z-index:2147483000;display:flex;align-items:center;gap:8px;' +
@@ -1008,7 +1008,7 @@
       '@media (max-width:560px){#demo-badge span{display:none}}' +
       '@media print{#demo-badge{display:none}}';
     document.head.appendChild(st);
-    document.body.appendChild(el);
+    (document.querySelector('.trilha') || document.body).appendChild(el);
     el.querySelector('button').addEventListener('click', function () {
       (window.DemoDB || api).reset();
     });

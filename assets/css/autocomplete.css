@@ -14,7 +14,7 @@
   max-height: 300px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  background: #fff;
+  background: var(--folha);
   border: 1px solid var(--line2, var(--line));
   border-radius: 6px;
   box-shadow: 0 14px 30px rgba(24, 38, 54, 0.135);
@@ -81,7 +81,7 @@
   font-style: normal;
   font-size: 12.5px;
   font-weight: 600;
-  color: #a3241c;
+  color: var(--vencido);
   background: rgba(197, 53, 43, 0.14);
   border-radius: 999px;
   padding: 1px 7px;

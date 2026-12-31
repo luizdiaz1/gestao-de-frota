@@ -125,6 +125,7 @@
         '<button class="btn" id="ckRefresh" type="button">Atualizar dados</button>' +
         '<button class="btn" id="ckZipPer" type="button" title="Baixa em um ZIP, separado por placa, os vídeos do período escolhido">Baixar vídeos do período</button>' +
         '<button class="btn danger" id="ckDelPer" type="button" title="Exclui em lote os vídeos do período escolhido">Excluir vídeos do período</button>';
+      app().juntarAcoes();
       $('#ckRefresh').addEventListener('click', () => app().loadAll({ keepPage: true, manual: true }));
       $('#ckZipPer').addEventListener('click', baixarPeriodo);
       $('#ckDelPer').addEventListener('click', excluirPeriodo);

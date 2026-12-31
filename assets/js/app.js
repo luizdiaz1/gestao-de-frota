@@ -152,6 +152,8 @@
     medio: 'Médio',
     alta: 'Alta',
     urgente: 'Urgente',
+    manutencao: 'Em manutenção',
+    'em andamento': 'Em andamento',
   };
 
   const gravidadeClass = (v) => {
@@ -373,7 +375,7 @@
     const row = (state.data.chamados || []).find((r) => String(r.id) === String(id));
     if (!row) return;
     state.chamadoModalId = id;
-    $('#chamadoModalTitle').textContent = `Chamado — ${row.placa || 'Sem placa'}`;
+    $('#chamadoModalTitle').textContent = `Chamado: ${row.placa || 'Sem placa'}`;
     $('#chamadoModalHeadMeta').innerHTML = chamadoModalHeadMetaHtml(row);
     $('#chamadoModalBody').innerHTML = chamadoModalBodyHtml(row);
     $('#chamadoModalFoot').innerHTML = chamadoModalFootHtml(row);
@@ -702,7 +704,7 @@
       return;
     }
     state.modal = { key: 'veiculos', custom: 'qr', id, row: { ...v } };
-    $('#modalTitle').textContent = `QR Code — ${v.modelo || 'Veículo'}`;
+    $('#modalTitle').textContent = `QR Code: ${v.modelo || 'Veículo'}`;
     $('#modalForm').innerHTML = `
       <div class="qr-modal-box">
         <canvas id="veiculoQrCanvas" width="260" height="260"></canvas>
@@ -917,10 +919,11 @@
     const classes = { ativo: 'green', verificar: 'amber', vencido: 'red' };
     return { key, label: labels[key] || key, cls: classes[key] || 'gray' };
   }
-  function prazoTag(label, date) {
+  function prazoTag(label, date, encerrado) {
     const raw = String(date || '').slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(raw))
       return `<span class="deadline muted"><b>${esc(label)}</b><small>Sem prazo</small></span>`;
+    if (encerrado) return `<span class="deadline"><b>${esc(label)}</b><small>${esc(fmtDate(raw))}</small></span>`;
     const d = daysUntil(raw);
     let cls = 'ok',
       text = `Vence em ${d} dias`;
@@ -935,7 +938,7 @@
     } else if (d <= 30) {
       cls = 'warn';
     }
-    return `<span class="deadline ${cls}"><b>${esc(label)}</b><small>${esc(fmtDate(raw))} • ${esc(text)}</small></span>`;
+    return `<span class="deadline ${cls}"><b>${esc(label)}</b><small>${esc(fmtDate(raw))}, ${esc(text.toLowerCase())}</small></span>`;
   }
   function dataInfoTag(label, date, emptyText = 'Sem data') {
     const value = String(date || '').trim();
@@ -945,8 +948,10 @@
     if (value) return `<span class="deadline info"><b>${esc(label)}</b><small>${esc(value)}</small></span>`;
     return `<span class="deadline muted"><b>${esc(label)}</b><small>${esc(emptyText)}</small></span>`;
   }
+  const multaEncerrada = (r) =>
+    /pag|resolvid|recorrida|sem.necessidade/.test(clean(r.status).replace('_', ' '));
   function multasDeadlineHtml(r) {
-    return `<div class="deadline-stack">${prazoTag('Real infrator', r.prazo_aceite || r.prazo || r.prazo_real_infrator)}${dataInfoTag('Envio RCA', r.envio_rca || r.data_envio_rca, 'Sem envio')}${prazoTag('Recorrer', r.prazo_recurso || r.prazo_recorrer || r.prazo_recurso_multa)}</div>`;
+    return `<div class="deadline-stack">${prazoTag('Real infrator', r.prazo_aceite || r.prazo || r.prazo_real_infrator, multaEncerrada(r))}${dataInfoTag('Envio RCA', r.envio_rca || r.data_envio_rca, 'Sem envio')}${prazoTag('Recorrer', r.prazo_recurso || r.prazo_recorrer || r.prazo_recurso_multa, multaEncerrada(r))}</div>`;
   }
   function prazoRecursoCriticoRows(rows) {
     return (rows || []).filter((r) => {
@@ -1013,14 +1018,12 @@
   }
   function multaBadgesHtml(r) {
     const badges = [];
-    if (r.gravidade) badges.push(tag(String(r.gravidade).toUpperCase(), gravidadeClass(r.gravidade)));
+    if (r.gravidade) badges.push(tag(r.gravidade, gravidadeClass(r.gravidade)));
     const tipo = tipoPagamentoValue(r);
-    if (tipo === 'dobrado40') badges.push(tag('VALOR DOBRADO', 'amber'));
-    if (tipo === 'desconto20') badges.push(tag('DESCONTO 20%', 'blue'));
-    if (clean(r.status) === 'pago') badges.push(tag('PAGA', 'green'));
-    if (clean(r.status) === 'recorrendo') badges.push(tag('RECURSO', 'blue'));
+    if (tipo === 'dobrado40') badges.push(tag('Valor dobrado', 'amber'));
+    if (tipo === 'desconto20') badges.push(tag('Desconto de 20%', 'blue'));
+    if (clean(r.status) === 'recorrendo') badges.push(tag('Em recurso', 'blue'));
     if (r.envio_rca) badges.push(tag('RCA', 'gray'));
-    if (multaPrioridadeAtiva(r)) badges.push(tag('FAVORITA', 'yellow'));
     return badges.join('');
   }
   function multaCardHtml(r) {
@@ -1040,7 +1043,7 @@
         <div class="multa-card-row2">${esc(normalizeCardText(r.infracao || r.obs || '') || 'Sem descrição da infração cadastrada.')}</div>
         <div class="multa-card-row3">
           <span class="money multa-card-value">${brlKey('multas', r)}</span>
-          ${prazoTag(prazoLabel, prazo)}
+          ${prazoTag(prazoLabel, prazo, multaEncerrada(r))}
           <span class="tag ${situacao.cls}">${esc(situacao.label)}</span>
         </div>
       </button>
@@ -1096,9 +1099,6 @@
       ['pagas', 'Pagas'],
       ['recurso', 'Em Recurso'],
       ['favoritas', 'Favoritas'],
-      ['grave', 'Grave'],
-      ['media', 'Média'],
-      ['leve', 'Leve'],
     ];
     return `<div class="quick-filters">${chips.map(([v, label]) => `<button type="button" class="quick-filter-chip ${q === v ? 'active' : ''}" data-quick="${esc(v)}">${esc(label)}</button>`).join('')}</div>`;
   }
@@ -1157,8 +1157,8 @@
     {
       key: 'dashboard',
       icon: icone('layout-dashboard'),
-      title: 'Dashboard',
-      subtitle: 'Resumo geral da frota e dos controles operacionais',
+      title: 'Painel',
+      subtitle: '',
     },
     {
       key: 'multas',
@@ -1608,7 +1608,7 @@
       table: 'brats',
       icon: icone('siren'),
       title: 'BRAT',
-      subtitle: 'Ocorrências com arquivos preservados no Supabase',
+      subtitle: 'Boletins de acidente de trânsito, com fotos e documentos',
       dateField: 'data',
       monthFilter: true,
       softDelete: true,
@@ -1818,12 +1818,12 @@
       return { cls: 'gray', text: 'Sem validade', sub: 'Sem data para calcular' };
     const diff = daysUntil(validade);
     const sub = `Vencimento: ${fmtDate(validade)}`;
-    if (diff < 0) return { cls: 'red', text: `Vencido há ${Math.abs(diff)} dias`, sub };
+    if (diff < 0) return { cls: 'red', text: dateAlertText(validade), sub };
     // "Verificar" começa 1 mês antes do vencimento (inclusive do próprio dia do vencimento).
     const inicioVerificar = addMonthsIso(validade, -1);
     const foraDoMesFinal = daysUntil(inicioVerificar) >= 0; // hoje ainda está a mais de 1 mês do vencimento
-    if (foraDoMesFinal) return { cls: 'green', text: `Faltam ${diff} dias para o vencimento`, sub };
-    return { cls: 'amber', text: diff === 0 ? 'Vence hoje' : `Faltam ${diff} dias para o vencimento`, sub };
+    if (foraDoMesFinal) return { cls: 'green', text: dateAlertText(validade), sub };
+    return { cls: 'amber', text: dateAlertText(validade), sub };
   }
   function oilTag(r) {
     const s = oilStatus(r);
@@ -1937,7 +1937,7 @@
     if (dot) dot.className = `dot ${cls}`;
     if (label) label.textContent = text;
     const last = $('#lastLoad');
-    if (last && state.lastLoad) last.textContent = `Última atualização: ${state.lastLoad.toLocaleString('pt-BR')}`;
+    if (last && state.lastLoad) last.textContent = `Atualizado às ${state.lastLoad.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`;
   }
 
   function toast(text) {
@@ -1977,13 +1977,13 @@
   }
 
   const NAV_GROUPS = [
-    { title: 'Geral', keys: ['dashboard', 'veiculos', 'historico360'] },
-    { title: 'Combustível', keys: ['combustivel', 'eficiencia'] },
-    { title: 'Manutenção', keys: ['manutencoes', 'oleo', 'tacografos'] },
+    { title: 'Geral', keys: ['dashboard'] },
+    { title: 'Frota', keys: ['veiculos', 'historico360'] },
     { title: 'Pessoas', keys: ['motoristas', 'pontos'] },
-    { title: 'Operação', keys: ['chamados', 'checklists', 'producao', 'sinistros', 'brat', 'formularios'] },
-    { title: 'Administrativo', keys: ['multas', 'financeiro'] },
-    { title: 'Relatórios', keys: ['relatorios'] },
+    { title: 'Operação', keys: ['chamados', 'checklists', 'producao', 'sinistros', 'brat'] },
+    { title: 'Manutenção', keys: ['manutencoes', 'oleo', 'tacografos'] },
+    { title: 'Administrativo', keys: ['multas', 'financeiro', 'relatorios'] },
+    { title: 'Desempenho', keys: ['eficiencia', 'combustivel'] },
     { title: 'Sistema', keys: ['lixeira', 'auditoria', 'usuarios'] },
   ];
   function renderNav() {
@@ -1993,7 +1993,7 @@
     const placed = new Set();
     const navBtnHtml = (m) => {
       const count = m.table ? pendingCount(m.key) : (m.staticCount ?? '');
-      return `<button class="nav-btn ${state.current === m.key ? 'active' : ''}" data-page="${m.key}" type="button"><span class="emoji">${m.icon}</span><span class="label">${esc(m.title)}</span>${count !== '' ? `<span class="count">${count}</span>` : ''}</button>`;
+      return `<button class="nav-btn ${state.current === m.key ? 'active' : ''}"${state.current === m.key ? ' aria-current="page"' : ''} data-page="${m.key}" type="button"><span class="emoji">${m.icon}</span><span class="label">${esc(m.title)}</span>${count > 0 ? `<span class="count">${count}</span>` : ''}</button>`;
     };
     let html = NAV_GROUPS.map((g) => {
       const hiddenForRole = (k) =>
@@ -2004,16 +2004,33 @@
       if (!items.length) return '';
       return `<div class="nav-group"><div class="nav-group-title">${esc(g.title)}</div>${items.map(navBtnHtml).join('')}</div>`;
     }).join('');
-    const leftover = MODULES.filter((m) => !placed.has(m.key));
+    const leftover = MODULES.filter((m) => m.key !== 'formularios' && !placed.has(m.key));
     if (leftover.length)
       html += `<div class="nav-group"><div class="nav-group-title">Outros</div>${leftover.map(navBtnHtml).join('')}</div>`;
+    const rolagem = nav.scrollTop;
     nav.innerHTML = html;
+    nav.scrollTop = rolagem;
     $$('.nav-btn', nav).forEach((btn) => btn.addEventListener('click', () => showPage(btn.dataset.page)));
+    $('#sidebar').classList.remove('aberta');
+    $('#menuBtn')?.setAttribute('aria-expanded', 'false');
   }
 
   function setActions(html) {
     const box = $('#topbarActions');
-    if (box) box.innerHTML = html || '';
+    if (!box) return;
+    box.innerHTML = html || '';
+    juntarAcoes();
+  }
+
+  // No topo fica só a ação principal; o resto vai para "Mais ações"
+  function juntarAcoes() {
+    const box = $('#topbarActions');
+    const outras = $$(':scope > .btn:not(.primary)', box);
+    if (outras.length > 1) {
+      box.insertAdjacentHTML('afterbegin', menuHtml('maisAcoesBtn', 'Mais ações', '', ''));
+      $('.pn-menu-lista', box).append(...outras);
+    }
+    ligarMenusPainel();
   }
 
   function showPage(key) {
@@ -2030,6 +2047,7 @@
     const key = state.current;
     if (key === 'dashboard') return renderDashboard();
     if (key === 'financeiro') return renderFinanceiro();
+    if (key === 'eficiencia') setActions('<button class="btn" id="efiRefreshBtn" type="button">Atualizar dados</button>');
     if (key === 'eficiencia')
       return window.EficienciaFrota && typeof window.EficienciaFrota.render === 'function'
         ? window.EficienciaFrota.render()
@@ -2059,7 +2077,7 @@
   }
 
   function statsHtml(items) {
-    return `<div class="grid stats-grid">${items.map(([label, value, sub]) => `<article class="stat-card"><span>${esc(label)}</span><strong>${esc(value)}</strong><small>${esc(sub || '')}</small></article>`).join('')}</div>`;
+    return `<div class="grid stats-grid">${items.slice(0, 4).map(([label, value, sub]) => `<article class="stat-card"><span>${esc(label)}</span><strong>${esc(value)}</strong><small>${esc(sub || '')}</small></article>`).join('')}</div>`;
   }
 
   function getMonths(key) {
@@ -2189,7 +2207,7 @@
           <span class="classic-folder-icon">${icone('folder')}</span>
           <strong>${esc(m ? monthLabel(m) : 'Todos os meses')} <span class="folder-count">${rows.length}</span></strong>
           <small>${rows.length} registro${rows.length === 1 ? '' : 's'} • ${veiculos} veículo${veiculos === 1 ? '' : 's'}</small>
-          <small class="folder-highlight">${key === 'manutencoes' ? `Total: ${esc(brl(total))}` : `Último: ${esc(last ? fmtDate(last) : '-')}`}</small>
+          <small class="folder-highlight">${key === 'manutencoes' ? `Total: ${esc(brl(total))}` : last ? `Último: ${esc(fmtDate(last))}` : ''}</small>
         </button>
         ${m && monthTableFor(key) ? `<div class="classic-folder-tools"><button class="icon-btn js-folder-edit" data-month="${esc(m)}" type="button" title="Editar pasta">${icone('pencil')}</button><button class="icon-btn danger js-folder-delete" data-month="${esc(m)}" type="button" title="Ocultar pasta">${icone('x')}</button></div>` : ''}
       </article>`;
@@ -2202,8 +2220,7 @@
     const n = daysUntil(d);
     if (n < 0) return { cls: 'red', text: `Vencida há ${Math.abs(n)} dias`, sub: `Validade: ${fmtDate(d)}` };
     if (n === 0) return { cls: 'red', text: 'Vence hoje', sub: `Validade: ${fmtDate(d)}` };
-    if (n <= 30) return { cls: 'red', text: `Vence em ${n} dias`, sub: `Validade: ${fmtDate(d)}` };
-    if (n <= 60) return { cls: 'amber', text: `Vence em ${n} dias`, sub: `Validade: ${fmtDate(d)}` };
+    if (n <= 30) return { cls: 'amber', text: `Vence em ${n} dias`, sub: `Validade: ${fmtDate(d)}` };
     return { cls: 'green', text: `Vence em ${n} dias`, sub: `Validade: ${fmtDate(d)}` };
   }
   function bindFolderEvents(key, renderFn) {
@@ -2345,7 +2362,7 @@
         <div class="module-tools clean-tools"><input class="search" id="manSearch" value="${esc(state.filters[key].search || '')}" autocomplete="off" placeholder="Buscar por placa, tipo, origem, validade ou descrição…" /></div>
         <section class="clean-panel">
           <div class="clean-head"><h3>${esc(manutencaoTitle(selected, day))}</h3><small>${rows.length} registro${rows.length === 1 ? '' : 's'}</small></div>
-          <div class="clean-card-list">${rows.length ? rows.map((r) => manutencaoCardHtml(r, readOnly)).join('') : '<div class="clean-empty">Nenhuma manutenção encontrada com esse filtro.</div>'}</div>
+          ${manutencoesTabelaHtml(rows, readOnly)}
         </section>
       </div>`;
     $('#refreshBtn')?.addEventListener('click', () => loadAll({ keepPage: true, manual: true }));
@@ -2376,9 +2393,9 @@
     bindCleanCardActions(key);
   }
   function manutencaoTitle(month, day) {
-    if (day) return `Manutenções — ${fmtDate(day)}`;
-    if (month) return `Manutenções — ${monthLabel(month)}`;
-    return 'Manutenções — Todos os meses';
+    if (day) return `Manutenções: ${fmtDate(day)}`;
+    if (month) return `Manutenções: ${monthLabel(month)}`;
+    return 'Todos os meses';
   }
   function manutencaoDefeitosHtml(selectedMonth) {
     const rowsAll = formulariosRows();
@@ -2420,29 +2437,187 @@
     </section>`;
   }
 
-  function manutencaoCardHtml(r, readOnly) {
-    const valid = validadeInfo(r.validade || r.validade_peca || r.validadePeca);
-    const serv = r.servico || r.tipo || r.tipo_peca || 'Serviço de manutenção';
-    const tipoServ = r.servico && r.tipo && r.tipo !== r.servico ? r.tipo : '';
-    const desc = normalizeCardText(r.descricao || r.obs || '');
-    const origem = r.origem || r.origem_aba || '-';
-    return `<article class="clean-record-card man-record-card" data-id="${esc(r.id)}">
-      <div class="clean-record-main">
-        <div class="clean-title-row"><span class="plate">${esc(r.placa || r.carro || '-')}</span>${tag(STATUS[r.status] || r.status || 'Concluído', statusClass(r.status || 'concluido'))}</div>
-        <div class="clean-service">${esc(serv)}${tipoServ ? ` <small class="man-tipo">${esc(tipoServ)}</small>` : ''}</div>
-        <div class="clean-info-grid">
-          <div class="clean-info"><span>Data</span><b>${esc(fmtDate(r.data))}</b></div>
-          <div class="clean-info"><span>Origem</span><b title="${esc(origem)}">${esc(origem)}</b></div>
-          <div class="clean-info"><span>Valor</span><b>${esc(brlKey('manutencoes', r))}</b></div>
-          <div class="clean-info"><span>Validade</span><b>${esc(r.validade || r.validade_peca || r.validadePeca ? fmtDate(r.validade || r.validade_peca || r.validadePeca) : 'Não informada')}</b></div>
-        </div>
-        <div class="clean-desc ${desc ? '' : 'empty-desc'}">${desc ? esc(desc) : 'Sem descrição cadastrada.'}</div>
-      </div>
-      <aside class="clean-card-side">
-        <div class="row-actions"><button class="icon-btn js-clean-edit" data-id="${esc(r.id)}" type="button" title="Editar">${icone('pencil')}</button>${readOnly ? '' : `<button class="icon-btn danger js-clean-delete admin-only" data-id="${esc(r.id)}" type="button" title="Excluir">${icone('trash-2')}</button>`}</div>
-        <div class="clean-note-box"><span class="tag ${valid.cls}">${esc(valid.text)}</span><small>${esc(valid.sub)}</small></div>
-      </aside>
-    </article>`;
+  // colunas: [classe, título]; linhas: [{ id, celulas }]. No celular cada linha vira um bloco.
+  function tabelaRegistrosHtml(colunas, linhas, vazio) {
+    if (!linhas.length) return `<div class="clean-empty">${esc(vazio)}</div>`;
+    return `<div class="table-wrap"><table class="data-table tr-lista"><thead><tr>${colunas.map(([classe, titulo]) => `<th class="${classe}">${titulo}</th>`).join('')}</tr></thead>
+      <tbody>${linhas
+        .map(
+          ({ id, celulas }) =>
+            `<tr class="clean-record-card" data-id="${esc(id)}">${celulas.map((c, i) => `<td class="${colunas[i][0]}" data-rotulo="${colunas[i][1]}">${c}</td>`).join('')}</tr>`,
+        )
+        .join('')}</tbody></table></div>`;
+  }
+  const principalHtml = (titulo, nota) => `<b>${esc(titulo)}</b>${nota ? `<small>${esc(nota)}</small>` : ''}`;
+  const acoesRegistroHtml = (id, readOnly) =>
+    `<div class="row-actions"><button class="icon-btn js-clean-edit" data-id="${esc(id)}" type="button" title="Editar">${icone('pencil')}</button>${readOnly ? '' : `<button class="icon-btn danger js-clean-delete admin-only" data-id="${esc(id)}" type="button" title="Excluir">${icone('trash-2')}</button>`}</div>`;
+
+  function manutencoesTabelaHtml(rows, readOnly) {
+    const colunas = [
+      ['c-placa', 'Placa'],
+      ['c-nome', 'Serviço'],
+      ['', 'Data'],
+      ['c-extra', 'Origem'],
+      ['num', 'Valor'],
+      ['', 'Validade'],
+      ['c-situacao', 'Situação'],
+      ['c-acoes', ''],
+    ];
+    const linhas = rows.map((r) => {
+      const validade = r.validade || r.validade_peca || r.validadePeca;
+      const servico = r.servico || r.tipo || r.tipo_peca || 'Serviço de manutenção';
+      const tipo = r.servico && r.tipo && r.tipo !== r.servico ? r.tipo : '';
+      const descricao = normalizeCardText(r.descricao || r.obs || '')
+        .replace(servico, '')
+        .replace(/^\s*[—-]\s*/, '');
+      const prazo = validadeInfo(validade);
+      return {
+        id: r.id,
+        celulas: [
+          plate(r.placa || r.carro || '-'),
+          principalHtml(servico, [tipo, descricao].filter(Boolean).join(', ')),
+          esc(fmtDate(r.data)),
+          esc(r.origem || r.origem_aba || '-'),
+          esc(brlKey('manutencoes', r)),
+          validade ? `<span title="${esc(prazo.text)}">${esc(fmtDate(validade))}</span>` : '<i>não tem</i>',
+          tag(STATUS[r.status] || r.status || 'Concluído', statusClass(r.status || 'concluido')),
+          acoesRegistroHtml(r.id, readOnly),
+        ],
+      };
+    });
+    return tabelaRegistrosHtml(colunas, linhas, 'Nenhuma manutenção encontrada com esse filtro.');
+  }
+
+  function producaoTabelaHtml(rows, readOnly) {
+    const colunas = [
+      ['c-placa', 'Placa'],
+      ['c-nome', 'Serviço'],
+      ['', 'Data'],
+      ['', 'Responsável'],
+      ['', 'Anexo'],
+      ['c-acoes', ''],
+    ];
+    const linhas = rows.map((r) => ({
+      id: r.id,
+      celulas: [
+        plate(r.placa || r.carro || '-'),
+        principalHtml(
+          r.servico || r.descricao || 'Serviço não informado',
+          normalizeCardText(r.obs || r.observacao || ''),
+        ),
+        esc(fmtDate(r.data)),
+        esc(r.responsavel || r.responsaveis || r.motorista || '-'),
+        r.anexo || r.arquivo || r.comprovante ? 'Com anexo' : '<i>não tem</i>',
+        acoesRegistroHtml(r.id, readOnly),
+      ],
+    }));
+    return tabelaRegistrosHtml(colunas, linhas, 'Nenhum lançamento encontrado com esse filtro.');
+  }
+
+  function tacografosTabelaHtml(rows, readOnly) {
+    const colunas = [
+      ['c-placa', 'Placa'],
+      ['c-nome', 'Aferição'],
+      ['', 'Emissão'],
+      ['', 'Validade'],
+      ['c-situacao', 'Prazo'],
+      ['c-acoes', ''],
+    ];
+    const linhas = rows.map((r) => {
+      const prazo = validadeInfo(r.data_validade || r.validade);
+      return {
+        id: r.id,
+        celulas: [
+          plate(r.placa || '-'),
+          principalHtml(normalizeCardText(r.obs || '') || 'Aferição do tacógrafo'),
+          esc(fmtDate(r.data_emissao || r.data)),
+          esc(fmtDate(r.data_validade || r.validade)),
+          tag(prazo.text, prazo.cls),
+          acoesRegistroHtml(r.id, readOnly),
+        ],
+      };
+    });
+    return tabelaRegistrosHtml(colunas, linhas, 'Nenhum tacógrafo encontrado com esse filtro.');
+  }
+
+  function oleoTabelaHtml(rows, readOnly) {
+    const colunas = [
+      ['c-placa', 'Placa'],
+      ['c-nome', 'Veículo'],
+      ['', 'Última troca'],
+      ['num c-extra', 'Km atual'],
+      ['num', 'Próxima troca'],
+      ['num', 'Faltam'],
+      ['', 'Validade'],
+      ['c-situacao', 'Situação'],
+      ['c-acoes', ''],
+    ];
+    const km = (valor) => (toNum(valor) ? `${numeroBR(toNum(valor))} km` : '-');
+    const linhas = rows.map((r) => {
+      const situacao = oilSituation(r);
+      const validade = oilValidityDate(r);
+      const kmAtual = r.km_ultima_vistoria || r.km || '';
+      const kmProxima = r.km_proxima_troca || r.proxkm || r.proxKm || '';
+      const faltam = r.km_faltando || (toNum(kmProxima) && toNum(kmAtual) ? toNum(kmProxima) - toNum(kmAtual) : '');
+      return {
+        id: r.id,
+        celulas: [
+          plate(r.placa || '-'),
+          principalHtml(
+            r.modelo || 'Modelo não informado',
+            [`Óleo de ${String(r.tipo || 'motor').toLowerCase()}`, normalizeCardText(r.obs || '')]
+              .filter(Boolean)
+              .join(', '),
+          ),
+          esc(fmtDate(r.data_ultima_troca || r.data)),
+          km(kmAtual),
+          km(kmProxima),
+          km(faltam),
+          `<span title="${esc(oilStatus(r).text)}">${esc(validade ? fmtDate(validade) : '-')}</span>`,
+          tag(situacao.label, situacao.cls),
+          acoesRegistroHtml(r.id, readOnly),
+        ],
+      };
+    });
+    return tabelaRegistrosHtml(colunas, linhas, 'Nenhuma troca de óleo encontrada com esse filtro.');
+  }
+
+  function motoristasTabelaHtml(rows, readOnly) {
+    const colunas = [
+      ['c-nome', 'Motorista'],
+      ['num', 'km/L'],
+      ['num', 'Pontos em 45 dias'],
+      ['c-extra', 'CPF'],
+      ['', 'CNH'],
+      ['', 'Validade da CNH'],
+      ['c-extra', 'Desde'],
+      ['c-situacao', 'Situação'],
+      ['c-acoes', ''],
+    ];
+    const linhas = rows.map((r) => {
+      const pontos = pointsLastDaysForDriver(r, 45);
+      const validade = r.validade || r.venc_cnh;
+      const vencida = daysUntil(String(validade || '').slice(0, 10)) < 0;
+      const status = STATUS[r.status] || r.status || 'Ativo';
+      return {
+        id: r.id,
+        celulas: [
+          principalHtml(
+            nomeProprio(r.nome || '-'),
+            `${nomeProprio(r.funcao || 'Motorista')}, ${nomeProprio(r.departamento || 'sem departamento')}`,
+          ),
+          window.EficienciaFrota?.mediaDoMotorista?.(r.nome) || '-',
+          pontos ? `<b>${esc(pontos)}</b>` : '0',
+          esc(r.cpf || '-'),
+          `${esc(r.cnh || '-')}${r.categoria ? ` (${esc(r.categoria)})` : ''}`,
+          vencida ? tag(fmtDate(validade), 'red') : esc(fmtDate(validade)),
+          esc(fmtDate(r.primeiro_dia)),
+          tag(status, clean(status).includes('inativ') ? 'gray' : 'green'),
+          acoesRegistroHtml(r.id, readOnly),
+        ],
+      };
+    });
+    return `<section class="clean-panel">${tabelaRegistrosHtml(colunas, linhas, 'Nenhum motorista encontrado.')}</section>`;
   }
 
   function renderProducaoPastas() {
@@ -2465,18 +2640,13 @@
           ['Lançamentos', rows.length, selected ? 'na pasta selecionada' : 'total filtrado'],
           ['Veículos', veiculos, 'envolvidos'],
           ['Responsáveis', responsaveis, 'com lançamento'],
-          [
-            'Selecionado',
-            day ? fmtDate(day) : selected ? monthLabel(selected) : 'Todos',
-            day ? 'pasta do dia' : 'pasta atual',
-          ],
         ])}
         ${folderCardsHtml(key)}
         ${dayFoldersHtml(selected)}
         <div class="module-tools clean-tools"><input class="search" id="prodSearch" value="${esc(state.filters[key].search || '')}" autocomplete="off" placeholder="Buscar por placa, serviço, responsável, observação ou anexo…" /></div>
         <section class="clean-panel">
           <div class="clean-head"><h3>${esc(producaoTitle(selected, day))}</h3><small>${rows.length} registro${rows.length === 1 ? '' : 's'}</small></div>
-          <div class="clean-card-list">${rows.length ? rows.map((r) => producaoCardHtml(r, readOnly)).join('') : '<div class="clean-empty">Nenhuma produção encontrada com esse filtro.</div>'}</div>
+          ${producaoTabelaHtml(rows, readOnly)}
         </section>
       </div>`;
     $('#refreshBtn')?.addEventListener('click', () => loadAll({ keepPage: true, manual: true }));
@@ -2506,9 +2676,9 @@
     bindCleanCardActions(key);
   }
   function producaoTitle(month, day) {
-    if (day) return `Produção do Dia — ${fmtDate(day)}`;
-    if (month) return `Produção do Dia — ${monthLabel(month)}`;
-    return 'Produção do Dia — Todos os meses';
+    if (day) return `Produção do Dia: ${fmtDate(day)}`;
+    if (month) return `Produção do Dia: ${monthLabel(month)}`;
+    return 'Todos os meses';
   }
   function dayFoldersHtml(month, key = 'producao') {
     if (!month) return '<div class="day-hint">Selecione uma pasta/mês acima para ver as pastas por dia.</div>';
@@ -2520,7 +2690,7 @@
       .reverse();
     if (!days.length) return '<div class="day-hint">Essa pasta ainda não tem dias lançados.</div>';
     const label = key === 'manutencoes' ? 'serviço' : 'lançamento';
-    return `<section class="day-folders ${key === 'manutencoes' ? 'man-day-folders' : ''}"><div class="day-folders-head"><b>Pastas do dia — ${esc(monthLabel(month))}</b><small>Clique em uma data para filtrar os cards abaixo.</small></div><div class="day-grid">${days
+    return `<section class="day-folders ${key === 'manutencoes' ? 'man-day-folders' : ''}"><div class="day-folders-head"><b>Dias de ${esc(monthLabel(month))}</b><small>Clique em uma data para filtrar os cards abaixo.</small></div><div class="day-grid">${days
       .map((d) => {
         const dayRows = rows.filter((r) => String(r.data || '').slice(0, 10) === d);
         const veic = new Set(dayRows.map((r) => r.placa || r.carro).filter(Boolean)).size;
@@ -2529,31 +2699,6 @@
       })
       .join('')}</div></section>`;
   }
-  function producaoCardHtml(r, readOnly) {
-    const serv = r.servico || r.descricao || 'Serviço não informado';
-    const obs = normalizeCardText(r.obs || r.observacao || '');
-    const resp = r.responsavel || r.responsaveis || r.motorista || '-';
-    const anexo = r.anexo || r.arquivo || r.comprovante || '';
-    const mes = rowMonth('producao', r);
-    return `<article class="clean-record-card prod-record-card" data-id="${esc(r.id)}">
-      <div class="clean-record-main">
-        <div class="clean-title-row"><span class="plate">${esc(r.placa || r.carro || '-')}</span><span class="tag gray">${esc(mes ? monthLabel(mes) : 'Sem pasta')}</span></div>
-        <div class="clean-service">${esc(serv)}</div>
-        <div class="clean-info-grid">
-          <div class="clean-info"><span>Data</span><b>${esc(fmtDate(r.data))}</b></div>
-          <div class="clean-info"><span>Pasta</span><b>${esc(mes ? monthLabel(mes) : '-')}</b></div>
-          <div class="clean-info"><span>Responsável</span><b title="${esc(resp)}">${esc(resp)}</b></div>
-          <div class="clean-info"><span>Anexo</span><b>${esc(anexo ? 'Com anexo' : 'Sem anexo')}</b></div>
-        </div>
-        <div class="clean-desc ${obs ? '' : 'empty-desc'}">${obs ? esc(obs) : 'Sem observação cadastrada.'}</div>
-      </div>
-      <aside class="clean-card-side">
-        <div class="row-actions"><button class="icon-btn js-clean-edit" data-id="${esc(r.id)}" type="button" title="Editar">${icone('pencil')}</button>${readOnly ? '' : `<button class="icon-btn danger js-clean-delete admin-only" data-id="${esc(r.id)}" type="button" title="Excluir">${icone('trash-2')}</button>`}</div>
-        <div class="clean-note-box"><span class="tag ${anexo ? 'green' : 'gray'}">${esc(anexo ? 'Com anexo' : 'Sem anexo')}</span><small>${esc(r.data ? 'Lançado em ' + fmtDate(r.data) : 'Sem data informada')}</small></div>
-      </aside>
-    </article>`;
-  }
-
   function renderTacografosPastas() {
     const key = 'tacografos';
     const selected = state.filters[key].month || '';
@@ -2575,13 +2720,12 @@
           ['Registros', rows.length, selected ? 'na pasta selecionada' : 'total filtrado'],
           ['Vencidos', vencidos, 'fora do prazo'],
           ['Atenção', criticos, 'até 30 dias'],
-          ['Selecionado', selected ? monthLabel(selected) : 'Todos', 'pasta atual'],
         ])}
         ${folderCardsHtml(key)}
         <div class="module-tools clean-tools"><input class="search" id="tacSearch" value="${esc(state.filters[key].search || '')}" autocomplete="off" placeholder="Buscar por placa, situação, validade ou observação…" /></div>
         <section class="clean-panel">
-          <div class="clean-head"><h3>${esc(selected ? `Tacógrafos — ${monthLabel(selected)}` : 'Tacógrafos — Todos os meses')}</h3><small>${rows.length} registro${rows.length === 1 ? '' : 's'}</small></div>
-          <div class="clean-card-list">${rows.length ? rows.map((r) => tacografoCardHtml(r, readOnly)).join('') : '<div class="clean-empty">Nenhum tacógrafo encontrado com esse filtro.</div>'}</div>
+          <div class="clean-head"><h3>${esc(selected ? `Tacógrafos: ${monthLabel(selected)}` : 'Todos os meses')}</h3><small>${rows.length} registro${rows.length === 1 ? '' : 's'}</small></div>
+          ${tacografosTabelaHtml(rows, readOnly)}
         </section>
       </div>`;
     $('#refreshBtn')?.addEventListener('click', () => loadAll({ keepPage: true, manual: true }));
@@ -2602,28 +2746,6 @@
     bindFolderEvents(key, renderTacografosPastas);
     bindCleanCardActions(key);
   }
-  function tacografoCardHtml(r, readOnly) {
-    const valid = validadeInfo(r.data_validade || r.validade);
-    const status = r.status || r.situacao || (valid.cls === 'red' ? 'vencido' : 'ativo');
-    return `<article class="clean-record-card tac-record-card" data-id="${esc(r.id)}">
-      <div class="clean-record-main">
-        <div class="clean-title-row"><span class="plate">${esc(r.placa || '-')}</span>${tag(STATUS[status] || status || 'Ativo', statusClass(status))}</div>
-        <div class="clean-service">Aferição / validade do tacógrafo</div>
-        <div class="clean-info-grid">
-          <div class="clean-info"><span>Emissão</span><b>${esc(fmtDate(r.data_emissao || r.data))}</b></div>
-          <div class="clean-info"><span>Validade</span><b>${esc(fmtDate(r.data_validade || r.validade))}</b></div>
-          <div class="clean-info"><span>Pasta</span><b>${esc(rowMonth('tacografos', r) ? monthLabel(rowMonth('tacografos', r)) : '-')}</b></div>
-          <div class="clean-info"><span>Situação</span><b>${esc(STATUS[status] || status || '-')}</b></div>
-        </div>
-        <div class="clean-desc ${normalizeCardText(r.obs || '') ? '' : 'empty-desc'}">${normalizeCardText(r.obs || '') ? esc(normalizeCardText(r.obs || '')) : 'Sem observação cadastrada.'}</div>
-      </div>
-      <aside class="clean-card-side">
-        <div class="row-actions"><button class="icon-btn js-clean-edit" data-id="${esc(r.id)}" type="button" title="Editar">${icone('pencil')}</button>${readOnly ? '' : `<button class="icon-btn danger js-clean-delete admin-only" data-id="${esc(r.id)}" type="button" title="Excluir">${icone('trash-2')}</button>`}</div>
-        <div class="clean-note-box"><span class="tag ${valid.cls}">${esc(valid.text)}</span><small>${esc(valid.sub)}</small></div>
-      </aside>
-    </article>`;
-  }
-
   function renderOleoPastas() {
     const key = 'oleo';
     const selected = state.filters[key].month || '';
@@ -2654,8 +2776,8 @@
         ${folderCardsHtml(key)}
         <div class="module-tools clean-tools"><input class="search" id="oleoSearch" value="${esc(state.filters[key].search || '')}" autocomplete="off" placeholder="Buscar por placa, modelo, tipo, KM ou observação…" /><select class="select" id="oleoPriorityFilter"><option value="">Todos</option><option value="ativo" ${statusFilter === 'ativo' ? 'selected' : ''}>Ativo (${ativas})</option><option value="verificar" ${statusFilter === 'verificar' ? 'selected' : ''}>Verificar (${verificar})</option><option value="vencido" ${statusFilter === 'vencido' ? 'selected' : ''}>Vencido (${vencidas})</option></select></div>
         <section class="clean-panel">
-          <div class="clean-head"><h3>${esc(selected ? `Troca de Óleo — ${monthLabel(selected)}` : 'Troca de Óleo — Todos os meses')}</h3><small>${rows.length} registro${rows.length === 1 ? '' : 's'}</small></div>
-          <div class="clean-card-list">${rows.length ? rows.map((r) => oleoCardHtml(r, readOnly)).join('') : '<div class="clean-empty">Nenhuma troca de óleo encontrada com esse filtro.</div>'}</div>
+          <div class="clean-head"><h3>${esc(selected ? `Troca de Óleo: ${monthLabel(selected)}` : 'Todos os meses')}</h3><small>${rows.length} registro${rows.length === 1 ? '' : 's'}</small></div>
+          ${oleoTabelaHtml(rows, readOnly)}
         </section>
       </div>`;
     $('#refreshBtn')?.addEventListener('click', () => loadAll({ keepPage: true, manual: true }));
@@ -2680,38 +2802,6 @@
     bindFolderEvents(key, renderOleoPastas);
     bindCleanCardActions(key);
   }
-  function oleoCardHtml(r, readOnly) {
-    const deadline = oilStatus(r);
-    const situation = oilSituation(r);
-    const tipo = r.tipo || 'Motor';
-    const dataTroca = r.data_ultima_troca || r.data;
-    const validade = oilValidityDate(r);
-    const kmAtual = r.km_ultima_vistoria || r.km || '';
-    const kmProx = r.km_proxima_troca || r.proxkm || r.proxKm || '';
-    const kmFaltando = r.km_faltando || (toNum(kmProx) && toNum(kmAtual) ? toNum(kmProx) - toNum(kmAtual) : '');
-    return `<article class="clean-record-card oil-record-card status-${situation.cls}" data-id="${esc(r.id)}">
-      <div class="clean-record-main">
-        <div class="clean-title-row"><span class="plate">${esc(r.placa || '-')}</span>${tag(tipo, 'blue')}${tag(situation.label, situation.cls)}</div>
-        <div class="clean-service">${esc(r.modelo || 'Controle de troca de óleo')}</div>
-        <div class="clean-info-grid">
-          <div class="clean-info"><span>Tipo</span><b>${esc(tipo)}</b></div>
-          <div class="clean-info"><span>Situação</span><b>${esc(situation.label)}</b></div>
-          <div class="clean-info"><span>Validade</span><b>${esc(validade ? fmtDate(validade) : 'Não informada')}</b></div>
-          <div class="clean-info"><span>Prazo</span><b>${esc(deadline.text)}</b></div>
-          <div class="clean-info"><span>Última troca</span><b>${esc(fmtDate(dataTroca))}</b></div>
-          <div class="clean-info"><span>KM atual</span><b>${esc(kmAtual || '-')}</b></div>
-          <div class="clean-info"><span>Próxima KM</span><b>${esc(kmProx || '-')}</b></div>
-          <div class="clean-info"><span>KM faltando</span><b>${esc(kmFaltando || '-')}</b></div>
-        </div>
-        <div class="clean-desc ${normalizeCardText(r.obs || '') ? '' : 'empty-desc'}">${normalizeCardText(r.obs || '') ? esc(normalizeCardText(r.obs || '')) : 'Sem observação cadastrada.'}</div>
-      </div>
-      <aside class="clean-card-side">
-        <div class="row-actions"><button class="icon-btn js-clean-edit" data-id="${esc(r.id)}" type="button" title="Editar">${icone('pencil')}</button>${readOnly ? '' : `<button class="icon-btn danger js-clean-delete admin-only" data-id="${esc(r.id)}" type="button" title="Excluir">${icone('trash-2')}</button>`}</div>
-        <div class="clean-note-box"><span class="tag ${situation.cls}">${esc(situation.label)}</span><small>${esc(deadline.sub || (dataTroca ? 'Base: ' + fmtDate(dataTroca) : 'Sem data informada'))}</small></div>
-      </aside>
-    </article>`;
-  }
-
   function renderMotoristasDetalhado() {
     const key = 'motoristas';
     const rows = filterRows(key);
@@ -2723,9 +2813,8 @@
       ${statsHtml(byKey[key].stats(rows))}
       <div class="module-tools clean-tools">
         <input class="search" id="motSearch" value="${esc(state.filters[key].search || '')}" autocomplete="off" placeholder="Buscar por nome, CPF, CNH, função ou departamento…" />
-        <span class="seed-note">Dados antigos usados como apoio quando o Supabase está incompleto</span>
       </div>
-      <div class="driver-card-grid">${rows.length ? rows.map((r) => motoristaCardHtml(r, readOnly)).join('') : '<div class="clean-empty">Nenhum motorista encontrado.</div>'}</div>`;
+      ${motoristasTabelaHtml(rows, readOnly)}`;
     $('#refreshBtn')?.addEventListener('click', () => loadAll({ keepPage: true, manual: true }));
     $('#exportCsvBtn')?.addEventListener('click', () => exportCsv(key, rows));
     $('#newRecordBtn')?.addEventListener('click', () => openModal(key));
@@ -2743,33 +2832,6 @@
     });
     bindCleanCardActions(key);
   }
-  function motoristaCardHtml(r, readOnly) {
-    const initials =
-      String(r.nome || '?')
-        .split(/\s+/)
-        .filter(Boolean)
-        .slice(0, 2)
-        .map((x) => x[0])
-        .join('')
-        .toUpperCase() || 'M';
-    const points45 = pointsLastDaysForDriver(r, 45);
-    return `<article class="person-card" data-id="${esc(r.id)}">
-      <div class="person-avatar">${esc(initials)}</div>
-      <div><h3>${esc(r.nome || '-')}</h3><span class="person-role">${esc(r.funcao || 'Motorista')}</span><span class="person-dept">${esc(r.departamento || 'Sem departamento')}</span></div>
-      ${window.EficienciaFrota?.driverBadgeHtml?.(r.nome) || ''}
-      <div class="person-points-45 ${points45 > 0 ? 'has-points' : 'no-points'}"><span>Pontos nos últimos 45 dias</span><strong>${esc(points45)}</strong><small>${points45 === 1 ? 'ponto' : 'pontos'}</small></div>
-      <div class="person-details">
-        <div class="person-detail"><span>CPF</span><b>${esc(r.cpf || '-')}</b></div>
-        <div class="person-detail"><span>CNH</span><b>${esc(r.cnh || '-')}</b></div>
-        <div class="person-detail"><span>Categoria</span><b>${esc(r.categoria || '-')}</b></div>
-        <div class="person-detail"><span>Validade</span><b>${esc(fmtDate(r.validade || r.venc_cnh))}</b></div>
-        <div class="person-detail"><span>Primeiro dia</span><b>${esc(fmtDate(r.primeiro_dia))}</b></div>
-        <div class="person-detail"><span>Status</span><b>${esc(STATUS[r.status] || r.status || 'Ativo')}</b></div>
-      </div>
-      <div class="person-actions"><button class="icon-btn js-clean-edit" data-id="${esc(r.id)}" type="button" title="Editar">${icone('pencil')}</button>${readOnly ? '' : `<button class="icon-btn danger js-clean-delete admin-only" data-id="${esc(r.id)}" type="button" title="Excluir">${icone('trash-2')}</button>`}</div>
-    </article>`;
-  }
-
   function renderVeiculosDetalhado() {
     const key = 'veiculos';
     const rows = filterRows(key);
@@ -2863,9 +2925,10 @@
 
   function vehicleTableSection(title, rows, kind, readOnly) {
     const empty = kind === 'parados' ? 'Nenhum veículo parado ou em manutenção.' : 'Nenhum veículo ativo encontrado.';
+    const colunas = ['Placa', 'Modelo', 'RENAVAM', 'Motorista', 'km/L', 'Situação', ''];
     return `<section class="vehicle-table-section ${kind}">
       <div class="vehicle-section-head"><div><h3>${esc(title)}</h3><small>${rows.length} veículo${rows.length === 1 ? '' : 's'}</small></div></div>
-      ${rows.length ? `<div class="table-card vehicle-table-card"><div class="table-wrap"><table class="data-table vehicle-data-table"><thead><tr><th>Placa</th><th>Modelo</th><th>Ano</th><th>RENAVAM</th><th>Motorista</th><th>Status</th><th>Motivo/Observação</th><th>Ações</th></tr></thead><tbody>${rows.map((r) => vehicleTableRow(r, readOnly)).join('')}</tbody></table></div></div>` : `<div class="clean-empty">${esc(empty)}</div>`}
+      ${rows.length ? `<div class="table-wrap"><table class="data-table tr-lista vehicle-data-table"><thead><tr>${colunas.map((c) => `<th class="${{ 'km/L': 'num', RENAVAM: 'c-extra' }[c] || ''}">${c}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => vehicleTableRow(r, readOnly)).join('')}</tbody></table></div>` : `<div class="clean-empty">${esc(empty)}</div>`}
     </section>`;
   }
 
@@ -2873,15 +2936,15 @@
     const st = r.status || r.situacao || 'ativo';
     const motivo = r.motivo || r.obs || r.observacao || '';
     const placaVal = r.placa || r.carro || '';
-    return `<tr class="js-vehicle-row-open ${isVeiculoParado(r) ? 'vehicle-row-stopped' : 'vehicle-row-active'}" data-plate="${esc(placaVal)}" title="Abrir Central 360°">
-      <td>${plate(placaVal)}</td>
-      <td><b>${esc(r.modelo || '-')}</b></td>
-      <td>${esc(r.ano || '-')}</td>
-      <td><span class="renavam-value">${esc(r.renavam || '-')}</span></td>
-      <td>${esc(r.motorista || '-')}</td>
-      <td>${tag(STATUS[st] || st || 'Ativo', isVeiculoParado(r) ? 'red' : 'green')}${window.EficienciaFrota?.vehicleBadgeHtml?.(placaVal) || ''}</td>
-      <td><div class="desc vehicle-desc">${esc(motivo || '-')}</div></td>
-      <td><div class="row-actions"><button class="icon-btn js-h360" data-plate="${esc(placaVal)}" type="button" title="Abrir Central 360°">360°</button><button class="icon-btn js-qr-veiculo" data-id="${esc(r.id)}" type="button" title="QR Code de Chamados">${icone('qr-code')}</button><button class="icon-btn js-edit" data-id="${esc(r.id)}" type="button" title="Editar">${icone('pencil')}</button>${readOnly ? '' : `<button class="icon-btn danger js-delete admin-only" data-id="${esc(r.id)}" type="button" title="Excluir">${icone('trash-2')}</button>`}</div></td>
+    const situacao = tag(STATUS[st] || st, isVeiculoParado(r) ? 'red' : 'green');
+    return `<tr class="clean-record-card js-vehicle-row-open" data-plate="${esc(placaVal)}" title="Abrir Central 360°">
+      <td class="c-placa">${plate(placaVal)}</td>
+      <td class="c-nome">${principalHtml(r.modelo || 'Modelo não informado', r.ano)}</td>
+      <td class="c-extra" data-rotulo="RENAVAM">${esc(r.renavam || '-')}</td>
+      <td data-rotulo="Motorista">${esc(nomeProprio(r.motorista))}</td>
+      <td class="num" data-rotulo="km/L">${window.EficienciaFrota?.mediaDoVeiculo?.(placaVal) || '-'}</td>
+      <td class="c-situacao">${situacao}${motivo ? `<small>${esc(motivo)}</small>` : ''}</td>
+      <td class="c-acoes"><div class="row-actions"><button class="icon-btn js-h360" data-plate="${esc(placaVal)}" type="button" title="Abrir Central 360°">360°</button><button class="icon-btn js-qr-veiculo" data-id="${esc(r.id)}" type="button" title="QR Code de Chamados">${icone('qr-code')}</button><button class="icon-btn js-edit" data-id="${esc(r.id)}" type="button" title="Editar">${icone('pencil')}</button>${readOnly ? '' : `<button class="icon-btn danger js-delete admin-only" data-id="${esc(r.id)}" type="button" title="Excluir">${icone('trash-2')}</button>`}</div></td>
     </tr>`;
   }
 
@@ -3209,7 +3272,6 @@
         ['Arquivos salvos', totalFiles, 'disponíveis em outros PCs'],
         ['Com anexos', all.filter((r) => bratCounts(r).total > 0).length, 'pastas digitais'],
       ])}
-      <section class="brat-intro"><div><span class="report-eyebrow">Arquivo digital de ocorrências</span><h3>BRAT, fotos, vídeos e documentos no mesmo lugar</h3><p>Registre manualmente o ocorrido e envie os arquivos para o Supabase. Depois, qualquer computador autorizado pode consultar ou baixar a pasta completa.</p></div><div class="brat-cloud-badge"><b>Supabase</b><span>salvamento centralizado</span></div></section>
       <div class="module-tools brat-tools"><input class="search" id="bratSearch" value="${esc(f.search || '')}" placeholder="Buscar por nome, motorista, placa, número ou arquivo…"/><select class="select" id="bratMonth"><option value="">Todos os meses</option>${months.map((m) => `<option value="${esc(m)}" ${f.month === m ? 'selected' : ''}>${esc(monthLabel(m))}</option>`).join('')}</select><select class="select" id="bratStatus"><option value="">Todos os status</option>${statuses.map((v) => `<option value="${esc(v)}" ${f.status === v ? 'selected' : ''}>${esc(bratStatusLabel(v))}</option>`).join('')}</select></div>
       ${rows.length ? `<div class="brat-grid">${rows.map((r) => bratCardHtml(r, readOnly)).join('')}</div>` : `<div class="empty brat-empty"><strong>Nenhuma ocorrência encontrada.</strong><span>Use “Registrar ocorrência” para criar uma pasta digital de BRAT.</span></div>`}
     `;
@@ -3552,13 +3614,11 @@
       const token = window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const path = `${bratId}/${token}-${safeBratFileName(file.name)}`;
       try {
-        const up = await db.storage
-          .from(BRAT_BUCKET)
-          .upload(path, file, {
-            upsert: false,
-            contentType: file.type || 'application/octet-stream',
-            cacheControl: '3600',
-          });
+        const up = await db.storage.from(BRAT_BUCKET).upload(path, file, {
+          upsert: false,
+          contentType: file.type || 'application/octet-stream',
+          cacheControl: '3600',
+        });
         if (up.error) throw up.error;
         const meta = {
           brat_id: Number(bratId),
@@ -3755,7 +3815,7 @@
     if (!row) return;
     const files = bratFilesFor(id);
     state.modal = { key: 'brat', custom: 'brat-files', id: String(id), row: { ...row } };
-    $('#modalTitle').textContent = `Arquivos — ${bratRecordTitle(row)}`;
+    $('#modalTitle').textContent = `Arquivos: ${bratRecordTitle(row)}`;
     $('#modalForm').innerHTML =
       `<div class="brat-files-modal"><div class="brat-files-modal-head"><div><b>${files.length} arquivo(s)</b><span>Todos os anexos salvos para esta ocorrência.</span></div><button class="btn js-brat-modal-zip" type="button" ${files.length ? '' : 'disabled'}>Baixar pasta completa</button></div>${files.length ? `<div class="brat-file-list">${files.map((f) => bratFileRowHtml(f, isReadOnly())).join('')}</div>` : '<div class="empty">Nenhum arquivo foi enviado para esta ocorrência.</div>'}</div>`;
     setBratModalButtons(isReadOnly() ? 'Fechar' : 'Adicionar arquivos', 'Fechar');
@@ -4079,13 +4139,11 @@
       try {
         const token = window.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
         const path = `${sinistroId}/${token}-${safeBratFileName(file.name)}`;
-        const up = await db.storage
-          .from(SINISTROS_BUCKET)
-          .upload(path, file, {
-            upsert: false,
-            contentType: file.type || 'application/octet-stream',
-            cacheControl: '3600',
-          });
+        const up = await db.storage.from(SINISTROS_BUCKET).upload(path, file, {
+          upsert: false,
+          contentType: file.type || 'application/octet-stream',
+          cacheControl: '3600',
+        });
         if (up.error) throw up.error;
         const meta = {
           sinistro_id: Number(sinistroId),
@@ -4295,8 +4353,7 @@
         <div class="multa-card-row1">
           <span class="plate">${esc(r.placa || '-')}</span>
           <span class="multa-card-driver">${esc(r.motorista || 'Motorista não vinculado')}</span>
-          <span class="multa-card-auto">${esc(sinistroRecordTitle(r))}</span>
-          <div class="multa-card-badges">${tag(r.tipo || 'Avaria', 'blue')}${tag(r.responsabilidade || 'Em análise', sinistroRespClass(r.responsabilidade))}${counts.total ? tag(`${counts.total}`, 'gray') : ''}</div>
+          <div class="multa-card-badges">${tag(r.tipo || 'Avaria', 'blue')}${tag(r.responsabilidade || 'Em análise', sinistroRespClass(r.responsabilidade))}${counts.total ? tag(`${counts.total} ${counts.total === 1 ? 'arquivo' : 'arquivos'}`, 'gray') : ''}</div>
         </div>
         <div class="multa-card-row2">${esc(normalizeCardText(r.avaria || r.descricao || r.obs || '') || 'Sem descrição cadastrada.')}</div>
         <div class="multa-card-row3">
@@ -5454,7 +5511,7 @@
       totalMultas,
       totalSinistros,
       pendencias,
-      lastDate: dates.pop() || '',
+      lastDate: dates.filter((d) => String(d).slice(0, 10) <= new Date().toISOString().slice(0, 10)).pop() || '',
     };
   }
   function h360Events(ds) {
@@ -5727,10 +5784,9 @@
       <div class="h360-health-body">
         <div class="h360-health-score"><b>${h.score}<small>%</small></b><span class="h360-health-badge ${h.band.key}">${esc(h.band.label)}</span></div>
         <div class="h360-health-mid"><div class="h360-health-bar">${segs}</div></div>
-        <div class="h360-health-factors">${h.factors.map((f) => `<div class="h360-hf"><span>${esc(f.label)}</span><b>${Math.round(f.score)}</b><small>${esc(f.detail)}</small></div>`).join('')}<div class="h360-hf h360-hf-nt"><span>Documentação</span><b>—</b><small>CRLV/seguro sem dado ainda</small></div><div class="h360-hf h360-hf-nt"><span>Consumo</span><b>—</b><small>sem dado por veículo ainda</small></div></div>
+        <div class="h360-health-factors">${h.factors.map((f) => `<div class="h360-hf"><span>${esc(f.label)}</span><b>${Math.round(f.score)}</b><small>${esc(f.detail)}</small></div>`).join('')}</div>
       </div>
-      <div class="h360-health-meta">${esc(h.factors.length)} de ${esc(h.factors.length + 2)} critérios medidos — Documentação e Consumo ainda não têm fonte de dado no sistema.
-      </div>
+      <div class="h360-health-meta">Nota calculada com ${esc(h.factors.length)} critérios.</div>
     </section>`;
   }
 
@@ -5793,7 +5849,7 @@
     const rows = Array.from(byMonth.entries())
       .sort((a, b) => b[0].localeCompare(a[0]))
       .map(([m, v]) => ({ mes: m, total: v }));
-    return `<div class="h360-costs"><section class="clean-panel h360-panel"><div class="clean-head"><h3>Custos consolidados</h3><small>manutenções + multas + sinistros</small></div>${barsHtml(items.map(([label, value]) => [label, value]))}</section><section class="clean-panel h360-panel"><div class="clean-head"><h3>Custos por mês</h3><small>${rows.length} mês${rows.length === 1 ? '' : 'es'}</small></div>${rows.length ? `<div class="table-card h360-table"><div class="table-wrap"><table class="data-table"><thead><tr><th>Mês</th><th>Total</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(monthLabel(r.mes))}</td><td><b>${esc(brl(r.total))}</b></td></tr>`).join('')}</tbody></table></div></div>` : '<div class="clean-empty small">Sem custos com data para consolidar.</div>'}</section></div>`;
+    return `<div class="h360-costs"><section class="clean-panel h360-panel"><div class="clean-head"><h3>Custos consolidados</h3><small>manutenções + multas + sinistros</small></div>${barsHtml(items.map(([label, value]) => [label, value]))}</section><section class="clean-panel h360-panel"><div class="clean-head"><h3>Custos por mês</h3><small>${rows.length} ${rows.length === 1 ? 'mês' : 'meses'}</small></div>${rows.length ? `<div class="table-card h360-table"><div class="table-wrap"><table class="data-table"><thead><tr><th>Mês</th><th>Total</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(monthLabel(r.mes))}</td><td><b>${esc(brl(r.total))}</b></td></tr>`).join('')}</tbody></table></div></div>` : '<div class="clean-empty small">Sem custos com data para consolidar.</div>'}</section></div>`;
   }
   function h360DriversHtml(ds) {
     const map = new Map();
@@ -5825,17 +5881,17 @@
       return '<div class="clean-empty">Nenhum motorista vinculado a esta placa nos registros carregados.</div>';
     return `<div class="table-card h360-table"><div class="table-wrap"><table class="data-table"><thead><tr><th>Motorista</th><th>Multas</th><th>Pontos</th><th>BRAT</th><th>Produção/Formulários</th></tr></thead><tbody>${rows.map((r) => `<tr><td><b>${esc(r.motorista)}</b></td><td>${esc(r.multas || 0)}</td><td>${esc(r.pontos || 0)}</td><td>${esc(r.brat || 0)}</td><td>${esc((r.producao || 0) + (r.formularios || 0))}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
-  function h360CardPanel(title, rows, empty, renderer) {
-    return `<section class="clean-panel h360-blue-panel"><div class="clean-head"><h3>${esc(title)}</h3><small>${rows.length} registro${rows.length === 1 ? '' : 's'}</small></div><div class="clean-card-list h360-card-list">${rows.length ? rows.map((r) => renderer(r, true)).join('') : `<div class="clean-empty">${esc(empty)}</div>`}</div></section>`;
+  function h360CardPanel(title, rows, tabelaHtml) {
+    return `<section class="clean-panel h360-blue-panel"><div class="clean-head"><h3>${esc(title)}</h3><small>${rows.length} registro${rows.length === 1 ? '' : 's'}</small></div>${tabelaHtml(rows, true)}</section>`;
   }
   function h360ManutencoesHtml(ds) {
-    return `<div class="h360-module-blue">${h360CardPanel('Manutenções da placa', ds.manutencoes, 'Nenhuma manutenção encontrada para esta placa.', manutencaoCardHtml)}</div>`;
+    return `<div class="h360-module-blue">${h360CardPanel('Manutenções da placa', ds.manutencoes, manutencoesTabelaHtml)}</div>`;
   }
   function h360OleoHtml(ds) {
-    return `<div class="h360-module-blue">${h360CardPanel('Troca de Óleo da placa', ds.oleo, 'Nenhuma troca de óleo para esta placa.', oleoCardHtml)}</div>`;
+    return `<div class="h360-module-blue">${h360CardPanel('Troca de Óleo da placa', ds.oleo, oleoTabelaHtml)}</div>`;
   }
   function h360TacografosHtml(ds) {
-    return `<div class="h360-module-blue">${h360CardPanel('Tacógrafos da placa', ds.tacografos, 'Nenhum tacógrafo para esta placa.', tacografoCardHtml)}</div>`;
+    return `<div class="h360-module-blue">${h360CardPanel('Tacógrafos da placa', ds.tacografos, tacografosTabelaHtml)}</div>`;
   }
   function h360DocumentacaoHtml(ds) {
     return `<section class="clean-panel h360-panel h360-wide"><div class="clean-head"><h3>Documentação</h3><small>CRLV, licenciamento, seguro</small></div><div class="clean-empty">Este módulo ainda não está digitalizado no sistema — nenhum CRLV, licenciamento ou apólice de seguro é cadastrado por veículo hoje.<br>O Tacógrafo tem seu próprio controle de aferições e validade, numa aba independente — não faz parte da Documentação.</div></section>`;
@@ -5929,7 +5985,6 @@
     const { THREE, OrbitControls } = lib;
 
     const scene = new THREE.Scene();
-    scene.fog = new THREE.Fog(0x0a0b0a, 14, 30);
     const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
     camera.position.set(6.2, 3.6, 7.2);
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -5962,8 +6017,8 @@
     scene.add(new THREE.DirectionalLight(0x3b6ea5, 0.35));
 
     const ground = new THREE.Mesh(
-      new THREE.CircleGeometry(9, 64),
-      new THREE.MeshStandardMaterial({ color: 0xdfe5ea, roughness: 1 }),
+      new THREE.CircleGeometry(30, 64),
+      new THREE.ShadowMaterial({ opacity: 0.22 }),
     );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
@@ -5985,10 +6040,10 @@
     const rubber = new THREE.MeshStandardMaterial({ color: 0x0d0d0d, roughness: 0.9 });
     const rim = new THREE.MeshStandardMaterial({ color: 0xcfcac0, roughness: 0.4, metalness: 0.7 });
     const accent = new THREE.MeshStandardMaterial({
-      color: 0x1f4fa3,
+      color: 0xf0b000,
       roughness: 0.4,
       metalness: 0.4,
-      emissive: 0x1f4fa3,
+      emissive: 0xf0b000,
       emissiveIntensity: 0.12,
     });
 
@@ -6167,7 +6222,6 @@
       ['qrcode', 'QR Code'],
     ];
     $('#pageRoot').innerHTML = `<section class="h360-shell">
-      <div class="h360-hero"><div><span class="report-eyebrow">Prontuário do veículo</span><h3>Central 360°</h3><p>Busque uma placa para reunir automaticamente tudo que já existe no sistema: multas, manutenções, sinistros/avarias, óleo, tacógrafo, BRAT, produção, motoristas e custos — num só lugar.</p></div><div class="h360-hero-badge"><b>${esc(options.length)}</b><span>placas encontradas</span></div></div>
       <div class="h360-search"><input class="search" id="h360Search" value="${esc(h.search || '')}" placeholder="Digite a placa, modelo ou motorista…" autocomplete="off" list="h360PlateList"/><datalist id="h360PlateList">${options.map((o) => `<option value="${esc(o.placa)}">${esc([o.modelo, o.motorista].filter(Boolean).join(' • '))}</option>`).join('')}</datalist><button class="btn primary" id="h360OpenBtn" type="button">Abrir Central 360°</button>${selected ? `<button class="btn" id="h360ClearBtn" type="button">Limpar</button>` : ''}</div>
       ${ds ? h360SelectedHtml(ds, tabs) : h360StartHtml(filteredOptions)}
     </section>`;
@@ -6213,9 +6267,15 @@
     if (ds) initH3603DViewer(ds);
     if (ds && state.historico360.tab === 'qrcode') h360QrCodeInit(ds);
   }
+  function fotoOpcaoHtml(modelo) {
+    const foto = window.fotoDoModelo(modelo);
+    return foto
+      ? `<img src="${esc(foto.url)}" alt="" loading="lazy" style="object-position:${foto.posicao}">`
+      : '<i class="h360-sem-foto"></i>';
+  }
   function h360StartHtml(options) {
     if (!options.length) return '<div class="clean-empty">Nenhuma placa encontrada com esse filtro.</div>';
-    return `<div class="h360-option-grid">${options.map((o) => `<button class="h360-option js-h360-pick" data-plate="${esc(o.placa)}" type="button"><span class="plate">${esc(o.placa)}</span><b>${esc(o.modelo || 'Veículo sem modelo')}</b><small>${esc([o.motorista, STATUS[o.status] || o.status].filter(Boolean).join(' • ') || 'Abrir ficha completa')}</small></button>`).join('')}</div>`;
+    return `<div class="h360-option-grid">${options.map((o) => `<button class="h360-option js-h360-pick" data-plate="${esc(o.placa)}" type="button">${fotoOpcaoHtml(o.modelo)}<span class="plate">${esc(o.placa)}</span><b>${esc(o.modelo || 'Veículo sem modelo')}</b><small>${esc([o.motorista, STATUS[o.status] || o.status].filter(Boolean).join(' • ') || 'Abrir ficha completa')}</small></button>`).join('')}</div>`;
   }
   function h360SelectedHtml(ds, tabs) {
     const v = ds.veiculo || {};
@@ -6238,7 +6298,7 @@
       ],
       ['Pendências', ds.pendencias.length, 'pontos de atenção'],
     ];
-    return `<div class="h360-selected"><section class="h360-main-card"><div><span class="plate h360-big-plate">${esc(plateLabel)}</span><h3>${esc(v.modelo || 'Veículo sem modelo informado')}</h3><p>${esc(h360VehicleMetaText(v))}</p></div><div class="h360-main-meta"><div><span>Status</span><b>${esc(STATUS[v.status] || v.status || 'Não informado')}</b></div><div><span>Motorista</span><b>${esc(h360DriverLabel(v.motorista))}</b></div><div><span>Último evento</span><b>${esc(ds.lastDate ? fmtDate(ds.lastDate) : '-')}</b></div><div><span>Total de eventos</span><b>${esc(totalEventos)}</b></div></div></section>${h360Vehicle3DHtml(ds)}${statsHtml(stats)}<div class="h360-tabs" id="h360Tabs">${tabs.map(([id, label]) => `<button class="h360-tab js-h360-tab ${state.historico360.tab === id ? 'active' : ''}" data-tab="${esc(id)}" type="button">${esc(label)}</button>`).join('')}</div><section class="h360-content" id="h360Content">${h360TabHtml(ds)}</section></div>`;
+    return `<div class="h360-selected"><section class="h360-main-card">${fotoOpcaoHtml(v.modelo)}<div><span class="plate h360-big-plate">${esc(plateLabel)}</span><h3>${esc(v.modelo || 'Veículo sem modelo informado')}</h3><p>${esc(h360VehicleMetaText(v))}</p></div><div class="h360-main-meta"><div><span>Status</span><b>${esc(STATUS[v.status] || v.status || 'Não informado')}</b></div><div><span>Motorista</span><b>${esc(h360DriverLabel(v.motorista))}</b></div><div><span>Último evento</span><b>${esc(ds.lastDate ? fmtDate(ds.lastDate) : '-')}</b></div><div><span>Total de eventos</span><b>${esc(totalEventos)}</b></div></div></section>${h360Vehicle3DHtml(ds)}${statsHtml(stats)}<div class="h360-tabs" id="h360Tabs">${tabs.map(([id, label]) => `<button class="h360-tab js-h360-tab ${state.historico360.tab === id ? 'active' : ''}" data-tab="${esc(id)}" type="button">${esc(label)}</button>`).join('')}</div><section class="h360-content" id="h360Content">${h360TabHtml(ds)}</section></div>`;
   }
   function exportHistorico360Pdf(ds) {
     if (!ds) return toast('Selecione uma placa para gerar o PDF.');
@@ -6250,7 +6310,7 @@
     const doc = new Ctor({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const pageW = 210,
       pageH = 297;
-    const GOLD = [31, 79, 163];
+    const GOLD = [27, 29, 28];
     const INK = [28, 39, 51];
     const GREEN = [34, 153, 84];
     const events = h360Events(ds);
@@ -6490,478 +6550,355 @@
     if (h < 18) return 'Boa tarde';
     return 'Boa noite';
   }
-  function countBarsHtml(items, unit) {
-    if (!items.length) return '<p class="muted">Sem dados suficientes.</p>';
-    const max = Math.max(...items.map((x) => x[1]), 1);
-    return `<div class="chart-bars">${items.map(([label, val]) => `<div class="bar-row"><span>${esc(label)}</span><div class="bar"><span style="width:${Math.max(2, (val / max) * 100)}%"></span></div><b>${esc(val)}${unit ? ' ' + esc(unit) : ''}</b></div>`).join('')}</div>`;
+  const numeroBR = (v, casas = 0) =>
+    v == null ? '—' : Number(v).toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas });
+  const reais = (v) =>
+    v == null
+      ? '—'
+      : Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL', maximumFractionDigits: 0 });
+  const diaMes = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+
+  function escalaRedonda(maximo) {
+    const potencia = 10 ** Math.floor(Math.log10(maximo || 1));
+    const passo = [0.5, 1, 2, 2.5, 5].map((m) => m * potencia).find((p) => maximo / p <= 4) || potencia * 5;
+    return { passo, topo: Math.ceil(maximo / passo) * passo };
   }
-  let DASH_CLOCK_TIMER = null;
-  function renderDashboard() {
-    setActions(
-      `<button class="btn" id="refreshBtn" type="button">Atualizar dados</button><button class="btn" id="exportAllBtn" type="button">Exportar CSV</button><button class="btn" id="exportMultasBtn" type="button">Exportar multas CSV</button>`,
+
+  // colunas: [{ rotulo, dica, partes: [{ valor, cor }] }]
+  function graficoColunasHtml(colunas, descricao, saltoRotulo = 1) {
+    const totais = colunas.map((c) => c.partes.reduce((soma, p) => soma + p.valor, 0));
+    const { passo, topo } = escalaRedonda(Math.max(...totais, 1));
+    const linhas = Array.from({ length: Math.round(topo / passo) + 1 }, (_, i) => i * passo);
+    const eixo = (v) => (v >= 1000 ? `${numeroBR(v / 1000, v % 1000 ? 1 : 0)} mil` : numeroBR(v));
+    return `<div class="gc" role="img" aria-label="${esc(descricao)}">
+      <div class="gc-grade">${linhas.map((v) => `<span style="bottom:${(v / topo) * 100}%"><i>${eixo(v)}</i></span>`).join('')}</div>
+      <div class="gc-colunas">${colunas
+        .map(
+          (c, i) =>
+            `<div class="gc-coluna" data-dica="${esc(c.dica)}"><div class="gc-pilha" style="height:${(totais[i] / topo) * 100}%">${c.partes
+              .filter((p) => p.valor > 0)
+              .map((p) => `<span class="${p.cor}" style="flex-grow:${p.valor}"></span>`)
+              .join('')}</div><em>${i % saltoRotulo ? '' : esc(c.rotulo)}</em></div>`,
+        )
+        .join('')}</div>
+    </div>`;
+  }
+
+  function nomeProprio(nome) {
+    if (!nome) return 'Sem motorista';
+    return String(nome)
+      .toLowerCase()
+      .replace(/(^|\s)\S/g, (letra) => letra.toUpperCase())
+      .replace(/ (Da|De|Do|Das|Dos) /g, (p) => p.toLowerCase());
+  }
+
+  const menuHtml = (id, botao, classe, itens) =>
+    `<div class="pn-menu"><button class="btn ${classe}" id="${id}" type="button" aria-haspopup="true" aria-expanded="false">${botao}</button><div class="pn-menu-lista" hidden>${itens}</div></div>`;
+
+  function ligarMenusPainel() {
+    const fechar = () =>
+      $$('.pn-menu').forEach((menu) => {
+        $('.pn-menu-lista', menu).hidden = true;
+        $('button', menu).setAttribute('aria-expanded', 'false');
+      });
+    $$('.pn-menu > button').forEach((botao) =>
+      botao.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const abrir = botao.getAttribute('aria-expanded') !== 'true';
+        fechar();
+        botao.setAttribute('aria-expanded', String(abrir));
+        botao.nextElementSibling.hidden = !abrir;
+      }),
     );
+    if (ligarMenusPainel.ligado) return;
+    ligarMenusPainel.ligado = true;
+    document.addEventListener('click', fechar);
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Escape') return;
+      const aberto = $('.pn-menu > button[aria-expanded="true"]');
+      fechar();
+      aberto?.focus();
+    });
+  }
 
-    const man = state.data.manutencoes || [];
-    const multas = state.data.multas || [];
-    const veic = state.data.veiculos || [];
-    const oleo = state.data.oleo || [];
-    const tac = state.data.tacografos || [];
-    const sinistros = state.data.sinistros || [];
-    const brat = state.data.brat || [];
-    const producao = state.data.producao || [];
-    const q = state.dashboardSearch || '';
+  // Tudo o que pede uma ação, do mais grave para o menos (3 crítico, 2 atenção, 1 acompanhar)
+  function pendenciasDoPainel() {
+    const lista = [];
+    const modelos = new Map((state.data.veiculos || []).map((v) => [v.placa, v.modelo]));
+    const abrir = (key, id) => () => (isReadOnly() ? showPage(key) : openModal(key, id));
 
-    const emManutencao = veic.filter((r) => clean(r.status || '').includes('manut'));
-    const inativos = veic.filter((r) => clean(r.status || '').includes('inativ'));
-    const veiculosParados = [...emManutencao, ...inativos];
-    const disponiveis = Math.max(0, veic.length - emManutencao.length - inativos.length);
-    const disponibilidadePct = veic.length ? Math.round((disponiveis / veic.length) * 100) : null;
-
-    const multasPend = pendingRows('multas', multas).sort(
-      (a, b) =>
-        Number(multaPrioridadeAtiva(b)) - Number(multaPrioridadeAtiva(a)) || Number(b.id || 0) - Number(a.id || 0),
-    );
-    const oleoLatest = latestOilPerPlate(oleo);
-    const oleoAlert = oleoLatest
-      .filter((r) => oilStatus(r).cls !== 'green')
-      .sort((a, b) => oilValidityDate(a).localeCompare(oilValidityDate(b)));
-    const tacAlert = tac
-      .filter((r) => daysUntil(r.data_validade || r.validade) <= 30)
-      .sort((a, b) => daysUntil(a.data_validade || a.validade) - daysUntil(b.data_validade || b.validade));
-    const sinistrosAbertos = pendingRows('sinistros', sinistros);
-    const bratAbertos = pendingRows('brat', brat);
-    const ocorrenciasAbertas = sinistrosAbertos.length + bratAbertos.length;
-
-    const hoje = new Date().toISOString().slice(0, 10);
-    const thisMonth = ym(hoje);
-    const producaoHoje = producao.filter((r) => String(r.data || '').slice(0, 10) === hoje).length;
-    const custosMes =
-      sumMoney(
-        'manutencoes',
-        man.filter((r) => ym(r.data) === thisMonth),
-      ) +
-      sumMoney(
-        'multas',
-        multas.filter((r) => ym(r.data) === thisMonth),
-      ) +
-      sumMoney(
-        'sinistros',
-        sinistros.filter((r) => ym(r.data) === thisMonth),
+    pendingRows('multas', state.data.multas || []).forEach((r) => {
+      const prazo = multaPrazoRelevante(r);
+      const dias = daysUntil(prazo);
+      if (dias > 30) return;
+      lista.push({
+        grupo: 'multas',
+        nivel: dias < 0 ? 3 : dias <= 7 ? 2 : 1,
+        placa: r.placa,
+        titulo: String(r.prazo_recurso || '').slice(0, 10) === prazo ? 'Prazo para recorrer de multa' : 'Prazo para indicar o infrator',
+        detalhe: nomeProprio(r.motorista),
+        situacao: dateAlertText(prazo),
+        ordem: dias,
+        abrir: abrir('multas', r.id),
+      });
+    });
+    latestOilPerPlate(state.data.oleo || []).forEach((r) => {
+      const situacao = oilStatus(r);
+      if (!['red', 'amber'].includes(situacao.cls)) return;
+      lista.push({
+        grupo: 'veiculos',
+        nivel: situacao.cls === 'red' ? 3 : 2,
+        placa: r.placa,
+        titulo: 'Troca de óleo',
+        detalhe: r.modelo || modelos.get(r.placa),
+        situacao: situacao.text,
+        ordem: daysUntil(oilValidityDate(r)),
+        abrir: abrir('oleo', r.id),
+      });
+    });
+    (state.data.tacografos || []).forEach((r) => {
+      const validade = r.data_validade || r.validade;
+      const dias = daysUntil(validade);
+      if (dias > 30) return;
+      lista.push({
+        grupo: 'veiculos',
+        nivel: dias < 0 ? 3 : 2,
+        placa: r.placa,
+        titulo: 'Aferição do tacógrafo',
+        detalhe: modelos.get(r.placa),
+        situacao: dateAlertText(validade),
+        ordem: dias,
+        abrir: abrir('tacografos', r.id),
+      });
+    });
+    (state.data.veiculos || [])
+      .filter((v) => clean(v.status || '').includes('manut'))
+      .forEach((v) =>
+        lista.push({
+          grupo: 'veiculos',
+          nivel: 2,
+          placa: v.placa,
+          titulo: 'Veículo parado',
+          detalhe: v.motivo || v.modelo,
+          situacao: 'Em manutenção',
+          ordem: 0,
+          abrir: () => openHistorico360(v.placa),
+        }),
       );
-    const totalPendencias = multasPend.length + oleoAlert.length + tacAlert.length + ocorrenciasAbertas;
+    pendingRows('manutencoes', state.data.manutencoes || []).forEach((r) =>
+      lista.push({
+        grupo: 'manutencoes',
+        nivel: 1,
+        placa: r.placa,
+        titulo: r.servico || r.tipo || 'Manutenção',
+        detalhe: r.origem,
+        situacao: STATUS[r.status] || 'Pendente',
+        ordem: daysUntil(r.data),
+        abrir: abrir('manutencoes', r.id),
+      }),
+    );
+    chamadosAbertosRows().forEach((r) => {
+      const prioridade = clean(r.prioridade || '');
+      const urgente = prioridade === 'urgente';
+      lista.push({
+        grupo: 'ocorrencias',
+        nivel: urgente ? 3 : prioridade === 'alta' ? 2 : 1,
+        placa: r.placa,
+        titulo: `Chamado: ${(CHAMADO_CATEGORIAS[r.categoria] || 'do motorista').toLowerCase()}`,
+        detalhe: r.descricao,
+        situacao: urgente ? 'Urgente' : STATUS[r.status] || 'Aberto',
+        ordem: -1,
+        abrir: () => openChamadoModal(r.id),
+      });
+    });
+    pendingRows('sinistros', state.data.sinistros || []).forEach((r) =>
+      lista.push({
+        grupo: 'ocorrencias',
+        nivel: 1,
+        placa: r.placa,
+        titulo: r.avaria || r.descricao || r.tipo || 'Avaria',
+        detalhe: nomeProprio(r.motorista),
+        situacao: STATUS[r.status] || 'Pendente',
+        ordem: daysUntil(r.data),
+        abrir: () => openSinistroModal(r.id),
+      }),
+    );
+    pendingRows('brat', state.data.brat || []).forEach((r) =>
+      lista.push({
+        grupo: 'ocorrencias',
+        nivel: 1,
+        placa: r.placa,
+        titulo: bratRecordTitle(r),
+        detalhe: 'BRAT',
+        situacao: bratStatusLabel(r.status),
+        ordem: daysUntil(r.data),
+        abrir: () => (isReadOnly() ? showPage('brat') : openBratModal(r.id)),
+      }),
+    );
+    return lista.sort((a, b) => b.nivel - a.nivel || a.ordem - b.ordem);
+  }
 
-    const u = currentUser();
+  const GRUPOS_PENDENCIA = [
+    ['', 'Todas'],
+    ['multas', 'Multas'],
+    ['veiculos', 'Veículos'],
+    ['manutencoes', 'Manutenções'],
+    ['ocorrencias', 'Ocorrências'],
+  ];
+  const PENDENCIAS_VISIVEIS = 6;
 
-    /* Central de Atenção */
-    const chamadosAbertos = chamadosAbertosRows();
-    const attention = [
-      {
-        icon: icone('siren'),
-        title: 'Chamados em aberto',
-        count: chamadosAbertos.length,
-        sub: chamadosAbertos.length
-          ? `${chamadosAbertos
-              .slice(0, 3)
-              .map((c) => c.placa || '-')
-              .join(', ')}`
-          : 'nenhum chamado pendente',
-        cls: 'red',
-        onClick: () => showPage('chamados'),
-      },
-      {
-        icon: icone('receipt-text'),
-        title: 'Multas pendentes',
-        count: multasPend.length,
-        sub: multasPend.length ? `${brl(sumMoney('multas', multasPend))} em aberto` : 'nenhuma pendente',
-        cls: 'red',
-        onClick: () => goPageFiltered('multas', { status: 'pendente' }),
-      },
-      {
-        icon: icone('gauge'),
-        title: 'Tacógrafos vencendo',
-        count: tacAlert.length,
-        sub: 'aferições nos próximos 30 dias',
-        cls: 'amber',
-        onClick: () => showPage('tacografos'),
-      },
-      {
-        icon: icone('wrench'),
-        title: 'Veículos em manutenção',
-        count: emManutencao.length,
-        sub: emManutencao.length
-          ? emManutencao
-              .slice(0, 3)
-              .map((v) => v.placa || '-')
-              .join(', ')
-          : 'nenhum parado',
-        cls: 'blue',
-        onClick: () => goPageFiltered('veiculos', { status: 'manutencao' }),
-      },
-      {
-        icon: icone('droplet'),
-        title: 'Trocas de óleo pendentes',
-        count: oleoAlert.length,
-        sub: 'verificar ou vencidas',
-        cls: 'amber',
-        onClick: () => showPage('oleo'),
-      },
-      {
-        icon: icone('siren'),
-        title: 'Ocorrências abertas',
-        count: ocorrenciasAbertas,
-        sub: `${sinistrosAbertos.length} sinistro/avaria • ${bratAbertos.length} BRAT`,
-        cls: 'red',
-        onClick: () => showPage('sinistros'),
-      },
-    ];
+  function pendenciasHtml(todas) {
+    const grupo = state.pendenciaGrupo || '';
+    const lista = grupo ? todas.filter((p) => p.grupo === grupo) : todas;
+    const visiveis = state.pendenciaTudo ? lista : lista.slice(0, PENDENCIAS_VISIVEIS);
+    const total = (g) => (g ? todas.filter((p) => p.grupo === g).length : todas.length);
+    const cor = { 3: 'red', 2: 'amber', 1: 'gray' };
+    return `
+      <div class="abas" role="group" aria-label="Filtrar pendências">${GRUPOS_PENDENCIA.filter(([g]) => total(g))
+        .map(
+          ([g, nome]) =>
+            `<button class="js-pd-grupo" data-grupo="${g}" aria-pressed="${g === grupo}" type="button">${nome} <span>${total(g)}</span></button>`,
+        )
+        .join('')}</div>
+      <ul class="pd-lista">${visiveis
+        .map(
+          (p) =>
+            `<li><button class="js-pd-abrir" data-idx="${todas.indexOf(p)}" type="button"><span class="plate">${esc(p.placa || '')}</span><span class="pd-texto"><b>${esc(p.titulo)}</b><small>${esc(p.detalhe || '')}</small></span><span class="tag ${cor[p.nivel]}">${esc(p.situacao)}</span></button></li>`,
+        )
+        .join('') || '<li class="pd-vazio">Nenhuma pendência aberta.</li>'}</ul>
+      ${lista.length > PENDENCIAS_VISIVEIS ? `<button class="pn-link js-pd-tudo" type="button">${state.pendenciaTudo ? 'Mostrar menos' : `Mostrar todas (${lista.length})`}</button>` : ''}`;
+  }
 
-    /* Indicadores principais */
+  function custosPorMesHtml() {
+    const hoje = new Date();
+    const meses = Array.from({ length: 6 }, (_, i) => {
+      const d = new Date(hoje.getFullYear(), hoje.getMonth() - 5 + i, 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    });
+    const soma = (key, mes) => sumMoney(key, (state.data[key] || []).filter((r) => ym(r.data) === mes));
+    const custos = meses
+      .map((mes) => ({
+        mes,
+        manutencoes: soma('manutencoes', mes),
+        multas: soma('multas', mes),
+        sinistros: soma('sinistros', mes),
+      }))
+      .filter((c) => c.manutencoes + c.multas + c.sinistros);
+    return graficoColunasHtml(
+      custos.map((c) => ({
+        rotulo: monthLabel(c.mes).slice(0, 3).toLowerCase(),
+        dica: `${monthLabel(c.mes)}: manutenção ${reais(c.manutencoes)}, multas ${reais(c.multas)}, sinistros ${reais(c.sinistros)}`,
+        partes: [
+          { valor: c.manutencoes, cor: 'cor-manutencao' },
+          { valor: c.multas, cor: 'cor-multas' },
+          { valor: c.sinistros, cor: 'cor-sinistros' },
+        ],
+      })),
+      'Custos com manutenção, multas e sinistros por mês',
+    );
+  }
+
+  function renderDashboard() {
+    const { manutencoes = [], multas = [], veiculos = [] } = state.data;
+    const abertas = pendingRows('manutencoes', manutencoes);
+    const multasPend = pendingRows('multas', multas);
+    const parados = veiculos.filter((v) => clean(v.status || '').includes('manut')).length;
+    const resumo = window.CombustivelFrota?.resumo(30);
+    const pendencias = pendenciasDoPainel();
     const indicadores = [
-      { icon: icone('truck'), label: 'Total de veículos', value: veic.length, sub: 'cadastrados' },
-      {
-        icon: icone('circle-check'),
-        label: 'Disponíveis',
-        value: disponiveis,
-        sub: disponibilidadePct != null ? `${disponibilidadePct}% da frota` : '',
-      },
-      { icon: icone('wrench'), label: 'Em manutenção', value: emManutencao.length, sub: 'parados na oficina' },
-      { icon: icone('ban'), label: 'Indisponíveis', value: inativos.length, sub: 'fora de operação' },
-      { icon: icone('triangle-alert'), label: 'Pendências', value: totalPendencias, sub: 'itens de atenção' },
-      { icon: icone('wallet'), label: 'Custos do mês', value: brl(custosMes), sub: monthLabel(thisMonth) },
-      {
-        icon: icone('fuel'),
-        label: 'Consumo médio',
-        value: window.CombustivelFrota?.numeros()?.kml || '—',
-        sub: 'últimos 30 dias, medido nos abastecimentos',
-      },
-      { icon: icone('layout-dashboard'), label: 'Produção do dia', value: producaoHoje, sub: 'apontamentos hoje' },
+      ['Veículos', veiculos.length, parados ? `${parados} em manutenção` : 'todos disponíveis', 'veiculos'],
+      ['Manutenções abertas', abertas.length, `${brl(sumMoney('manutencoes', abertas))} pendentes`, 'manutencoes'],
+      ['Multas pendentes', multasPend.length, `${brl(sumMoney('multas', multasPend))} em aberto`, 'multas'],
+      [
+        'Consumo da frota',
+        resumo ? `${numeroBR(resumo.consumo.kml, 2)} <i>km/L</i>` : '…',
+        'nos últimos 30 dias',
+        'eficiencia',
+      ],
+    ];
+    const novos = [
+      ['manutencoes', 'Manutenção'],
+      ['oleo', 'Troca de óleo'],
+      ['tacografos', 'Tacógrafo'],
+      ['multas', 'Multa'],
+      ['producao', 'Produção do dia'],
+      ['veiculos', 'Veículo'],
     ];
 
-    /* Resumo executivo */
-    const resumo = [
-      ['Veículos disponíveis', disponiveis],
-      ['Veículos parados', emManutencao.length + inativos.length],
-      ['Custos do mês', brl(custosMes)],
-      ['Consumo médio', window.CombustivelFrota?.numeros()?.kml || '—'],
-      ['Multas pendentes', multasPend.length],
-      ['Documentos vencendo', tacAlert.length],
-      ['Trocas de óleo pendentes', oleoAlert.length],
-      ['Produções registradas hoje', producaoHoje],
-    ];
-
-    /* Ações rápidas */
-    const quickActions = [
-      { icon: icone('plus'), label: 'Nova Multa', key: 'multas' },
-      { icon: icone('wrench'), label: 'Nova Manutenção', key: 'manutencoes' },
-      { icon: icone('truck'), label: 'Novo Veículo', key: 'veiculos' },
-      { icon: icone('clipboard-list'), label: 'Nova Produção', key: 'producao' },
-      { icon: icone('droplet'), label: 'Nova Troca de Óleo', key: 'oleo' },
-      { icon: icone('file-text'), label: 'Novo Tacógrafo', key: 'tacografos' },
-    ];
-
-    /* Veículos que exigem atenção */
-    const attMap = new Map();
-    const addAtt = (placaRaw, note, severity) => {
-      const p = String(placaRaw || '').trim();
-      if (!p) return;
-      const item = attMap.get(p) || { placa: p, notes: [], severity: 0 };
-      item.notes.push(note);
-      item.severity = Math.max(item.severity, severity);
-      attMap.set(p, item);
-    };
-    emManutencao.forEach((v) => addAtt(v.placa, 'Em manutenção', 3));
-    oleoAlert.forEach((r) => addAtt(r.placa, oilStatus(r).text, oilStatus(r).cls === 'red' ? 3 : 2));
-    tacAlert.forEach((r) =>
-      addAtt(
-        r.placa,
-        `${dateAlertText(r.data_validade || r.validade)} (tacógrafo)`,
-        daysUntil(r.data_validade || r.validade) <= 0 ? 3 : 2,
-      ),
+    setActions(
+      `<button class="btn" id="refreshBtn" type="button">Atualizar dados</button><button class="btn" id="exportAllBtn" type="button">Exportar resumo CSV</button><button class="btn" id="exportMultasBtn" type="button">Exportar multas CSV</button>${
+        isReadOnly()
+          ? ''
+          : menuHtml(
+              'adicionarBtn',
+              '+ Novo registro',
+              'primary',
+              novos.map(([k, nome]) => `<button class="js-pn-novo" data-key="${k}" type="button">${nome}</button>`).join(''),
+            )
+      }`,
     );
-    multasPend.forEach((r) => addAtt(r.placa, `Multa pendente${r.auto ? ` (${r.auto})` : ''}`, 2));
-    sinistrosAbertos.forEach((r) => addAtt(r.placa, `${r.tipo || 'Avaria'} em acompanhamento`, 3));
-    const vehiclesAttention = Array.from(attMap.values())
-      .sort((a, b) => b.severity - a.severity || b.notes.length - a.notes.length)
-      .slice(0, 8);
-
-    /* Atividade recente */
-    const activity = [];
-    man.forEach((r) =>
-      activity.push({
-        date: r.data || r.created_at,
-        icon: icone('wrench'),
-        title: 'Manutenção',
-        detail: `${r.placa ? r.placa + ' • ' : ''}${r.servico || r.tipo || 'Serviço registrado'}`,
-        who: r.responsavel || '',
-      }),
-    );
-    multas.forEach((r) =>
-      activity.push({
-        date: r.data || r.created_at,
-        icon: icone('triangle-alert'),
-        title: 'Multa cadastrada',
-        detail: `${r.placa ? r.placa + ' • ' : ''}${r.auto || 'sem número de auto'}`,
-        who: r.motorista || '',
-      }),
-    );
-    oleo.forEach((r) =>
-      activity.push({
-        date: r.data_ultima_troca || r.data,
-        icon: icone('droplet'),
-        title: 'Troca de óleo',
-        detail: r.placa || '-',
-        who: '',
-      }),
-    );
-    producao.forEach((r) =>
-      activity.push({
-        date: r.data,
-        icon: icone('clipboard-list'),
-        title: 'Produção registrada',
-        detail: `${r.placa ? r.placa + ' • ' : ''}${r.servico || 'apontamento do dia'}`,
-        who: r.responsaveis || r.responsavel || '',
-      }),
-    );
-    tac.forEach((r) =>
-      activity.push({
-        date: r.data_emissao || r.data,
-        icon: icone('file-text'),
-        title: 'Documento atualizado',
-        detail: `${r.placa || 'tacógrafo'} — aferição`,
-        who: '',
-      }),
-    );
-    const recentActivity = activity
-      .filter((r) => /^\d{4}-\d{2}-\d{2}/.test(String(r.date || '')))
-      .sort((a, b) => String(b.date).localeCompare(String(a.date)))
-      .slice(0, 10);
-
-    /* Gráficos */
-    const productionWeek = Array.from({ length: 7 }, (_, i) => {
-      const d = new Date();
-      d.setDate(d.getDate() - (6 - i));
-      const iso = d.toISOString().slice(0, 10);
-      const label = d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
-      return [
-        label.charAt(0).toUpperCase() + label.slice(1),
-        producao.filter((r) => String(r.data || '').slice(0, 10) === iso).length,
-      ];
-    });
-
-    const globalRows = dashboardSearchRows(q);
-
     $('#pageRoot').innerHTML = `
-      <div class="dash-shell">
-        <section class="dash-header">
-          <div class="dash-header-greet">
-            <span class="dash-header-eyebrow">${esc(greetingWord())}${u && u.nome ? ', ' + esc(u.nome) : ''}</span>
-            <h2>O que está acontecendo com a frota hoje?</h2>
-            <p>${totalPendencias ? `${totalPendencias} item${totalPendencias === 1 ? '' : 's'} pedem sua atenção agora.` : 'Nenhuma pendência crítica no momento — frota em dia.'}</p>
-          </div>
-          <div class="dash-header-right">
-            <div class="dash-header-clock">
-              <span id="dashDate">${esc(new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' }))}</span>
-              <b id="dashClock">${esc(new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' }))}</b>
-            </div>
-            <div class="dash-header-actions">
-              <div class="dash-notif-wrap">
-                <button class="dash-icon-btn" id="dashNotifBtn" type="button" title="Notificações">
-                  ${icone('bell')}${totalPendencias ? `<span class="dash-icon-badge">${totalPendencias > 99 ? '99+' : totalPendencias}</span>` : ''}
-                </button>
-                <div class="dash-dropdown" id="dashNotifMenu">
-                  <div class="dash-dropdown-head">Central de Atenção</div>
-                  ${
-                    attention.filter((it) => it.count > 0).length
-                      ? attention
-                          .filter((it) => it.count > 0)
-                          .sort((a, b) => b.count - a.count)
-                          .map(
-                            (it, i) =>
-                              `<button class="dash-dropdown-row js-dash-notif" data-idx="${attention.indexOf(it)}" type="button"><span class="dash-dropdown-icon">${it.icon}</span><span class="dash-dropdown-body"><b>${esc(it.count)} · ${esc(it.title)}</b><small>${esc(it.sub)}</small></span></button>`,
-                          )
-                          .join('')
-                      : `<div class="dash-dropdown-empty">Nenhuma pendência crítica agora.</div>`
-                  }
-                </div>
-              </div>
-            </div>
-          </div>
+      <div class="pn">
+        <div class="pn-indicadores">${indicadores
+          .map(
+            ([nome, valor, nota, pagina]) =>
+              `<button class="js-go-page" data-page="${pagina}" type="button"><span>${nome}</span><strong>${valor}</strong><small>${nota}</small></button>`,
+          )
+          .join('')}</div>
+        <section class="clean-panel pn-pendencias">
+          <h2>Pendências prioritárias</h2>
+          <div id="pendencias">${pendenciasHtml(pendencias)}</div>
         </section>
-
-        ${
-          veiculosParados.length
-            ? `<section class="priority-box">
-          <div class="priority-head">
-            <div><h3>Prioridade: veículos parados / em manutenção</h3><p>${veiculosParados.length} veículo${veiculosParados.length === 1 ? '' : 's'} indisponíve${veiculosParados.length === 1 ? 'l' : 'is'} separado${veiculosParados.length === 1 ? '' : 's'} dos demais alertas para acompanhamento imediato.</p></div>
-            <span class="tag red">${veiculosParados.length}</span>
-          </div>
-          <div class="priority-list">
-            ${veiculosParados
-              .map(
-                (v) => `<div class="priority-item">
-              <span class="priority-icon">${icone('wrench')}</span>
-              <div><b>${esc(v.placa || '-')}</b>${esc(v.modelo || v.motorista || '-')}<small>${esc((v.motivo || v.obs || v.observacao || 'sem motivo informado').toUpperCase())}</small></div>
-              <button class="btn compact js-dash-vehicle" data-plate="${esc(v.placa)}" type="button">Ver veículo</button>
-            </div>`,
-              )
-              .join('')}
-          </div>
-        </section>`
-            : ''
-        }
-
-        <section class="dash-attention" id="dashAttention">
-          <div class="dash-section-head"><h3> Central de Atenção</h3><p>O que exige ação imediata — clique para abrir o módulo já filtrado.</p></div>
-          <div class="dash-attention-grid">
-            ${attention
-              .map(
-                (
-                  it,
-                  i,
-                ) => `<button class="dash-attn-card ${it.cls}${it.count === 0 ? ' zero' : ''}" data-idx="${i}" type="button">
-              <span class="dash-attn-icon">${it.icon}</span>
-              <div class="dash-attn-body"><b class="dash-attn-count">${esc(it.count)}</b><span class="dash-attn-title">${esc(it.title)}</span><small class="dash-attn-sub">${esc(it.sub)}</small></div>
-            </button>`,
-              )
-              .join('')}
-            <div class="dash-attn-card nt" title="Ainda não digitalizado no sistema">
-              <span class="dash-attn-icon">${icone('file-text')}</span>
-              <div class="dash-attn-body"><b class="dash-attn-count">—</b><span class="dash-attn-title">Documentação (CRLV/seguro)</span><small class="dash-attn-sub">ainda não rastreada — módulo independente do Tacógrafo</small></div>
-            </div>
-            <div class="dash-attn-card nt" title="Ainda não digitalizado no sistema">
-              <span class="dash-attn-icon">${icone('clipboard-list')}</span>
-              <div class="dash-attn-body"><b class="dash-attn-count">—</b><span class="dash-attn-title">Checklists pendentes</span><small class="dash-attn-sub">sem checklist digital ainda</small></div>
-            </div>
-          </div>
+        <section class="clean-panel">
+          <div class="ft-titulo"><h2>Custos por mês</h2><ul class="rg-legenda"><li><i class="cor-manutencao"></i>Manutenção</li><li><i class="cor-multas"></i>Multas</li><li><i class="cor-sinistros"></i>Sinistros</li></ul></div>
+          ${custosPorMesHtml()}
         </section>
-
-        <section class="dash-indicators">
-          <div class="dash-section-head"><h3>Indicadores principais</h3></div>
-          <div class="dash-indicators-grid">
-            ${indicadores.map((it) => `<article class="dash-indicator${it.nt ? ' nt' : ''}"><span class="dash-ind-icon">${it.icon}</span><b>${esc(it.value)}</b><span>${esc(it.label)}</span><small>${esc(it.sub || '')}</small></article>`).join('')}
-          </div>
+        <section class="clean-panel">
+          <div class="ft-titulo"><h2>Combustível por dia</h2><p>${resumo ? `<b>${reais(resumo.atual.valor)}</b> em 30 dias` : 'Carregando…'}</p></div>
+          ${
+            resumo
+              ? graficoColunasHtml(
+                  resumo.colunas.map((c) => ({
+                    rotulo: diaMes(c.chave),
+                    dica: `${diaMes(c.chave)}: ${reais(c.valor)}, ${numeroBR(c.litros)} L`,
+                    partes: [{ valor: c.valor, cor: 'cor-combustivel' }],
+                  })),
+                  `Gasto com combustível por dia, total de ${reais(resumo.atual.valor)}`,
+                  7,
+                )
+              : ''
+          }
         </section>
+      </div>`;
 
-        <div class="dash-mid-grid">
-          <section class="clean-panel dash-summary">
-            <div class="clean-head"><h3>Resumo de Hoje</h3><small>${esc(new Date().toLocaleDateString('pt-BR'))}</small></div>
-            <div class="dash-summary-list">${resumo.map(([k, v]) => `<div class="dash-summary-row"><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>
-          </section>
-
-          <section class="clean-panel dash-quick">
-            <div class="clean-head"><h3>Ações rápidas</h3><small>criar registro</small></div>
-            <div class="dash-quick-grid">${quickActions.map((a, i) => `<button class="dash-quick-btn" data-key="${esc(a.key)}" type="button"><span>${a.icon}</span>${esc(a.label)}</button>`).join('')}</div>
-          </section>
-        </div>
-
-        <div class="dash-mid-grid">
-          <section class="clean-panel dash-vehicles">
-            <div class="clean-head"><h3>Veículos que exigem atenção</h3><small>${vehiclesAttention.length} veículo${vehiclesAttention.length === 1 ? '' : 's'}</small></div>
-            <div class="dash-vehicles-list">${vehiclesAttention.length ? vehiclesAttention.map((v) => `<button class="dash-vehicle-row js-dash-vehicle" data-plate="${esc(v.placa)}" type="button"><span class="plate">${esc(v.placa)}</span><span class="dash-vehicle-notes">${v.notes.map((n) => esc(n)).join(' • ')}</span></button>`).join('') : `<div class="clean-empty small">Nenhum veículo com pendência no momento.</div>`}</div>
-          </section>
-
-          <section class="clean-panel dash-activity-panel">
-            <div class="clean-head"><h3>Atividade recente</h3><small>últimos ${recentActivity.length} registros</small></div>
-            <div class="h360-timeline dash-activity">${recentActivity.length ? recentActivity.map((ev) => `<article class="h360-event"><div class="h360-event-date"><b>${esc(fmtDate(String(ev.date || '').slice(0, 10)))}</b><span>${ev.icon} ${esc(ev.title)}</span></div><div class="h360-event-body"><div class="h360-event-title"><strong>${esc(ev.detail)}</strong></div>${ev.who ? `<small>${esc(ev.who)}</small>` : ''}</div></article>`).join('') : '<div class="clean-empty small">Nenhuma atividade registrada ainda.</div>'}</div>
-          </section>
-        </div>
-
-        <section class="dash-charts">
-          <div class="dash-section-head"><h3>Gráficos</h3></div>
-          <div class="dash-charts-grid">
-            <article class="clean-panel"><div class="clean-head"><h3>Custos por categoria</h3><small>histórico completo</small></div>${barsHtml(
-              [
-                ['Manutenções', sumMoney('manutencoes', man)],
-                ['Multas', sumMoney('multas', multas)],
-                ['Sinistros/Avarias', sumMoney('sinistros', sinistros)],
-              ],
-            )}</article>
-            <article class="clean-panel"><div class="clean-head"><h3>Produção da semana</h3><small>últimos 7 dias</small></div>${countBarsHtml(productionWeek, 'registro(s)')}</article>
-            <article class="clean-panel"><div class="clean-head"><h3>Disponibilidade da frota</h3><small>${veic.length} veículo${veic.length === 1 ? '' : 's'} cadastrados</small></div>
-              <div class="dash-avail-bar"><i class="ok" style="width:${veic.length ? (disponiveis / veic.length) * 100 : 0}%"></i><i class="warn" style="width:${veic.length ? (emManutencao.length / veic.length) * 100 : 0}%"></i><i class="bad" style="width:${veic.length ? (inativos.length / veic.length) * 100 : 0}%"></i></div>
-              <div class="dash-avail-legend"><span class="ok">● Disponíveis (${disponiveis})</span><span class="warn">● Manutenção (${emManutencao.length})</span><span class="bad">● Indisponíveis (${inativos.length})</span></div>
-            </article>
-            ${monthlyEvolutionHtml('manutencoes', man)}
-          </div>
-        </section>
-
-        <section class="search-panel">
-          <input class="search" id="dashboardSearch" value="${esc(q)}" placeholder="Pesquisa global: placa, motorista, CPF, CNH ou auto…" />
-        </section>
-        ${q ? dashboardSearchHtml(globalRows) : ''}
-      </div>
-    `;
-
-    $('#refreshBtn')?.addEventListener('click', () => {
-      $$('.dash-indicator b, .dash-attn-count').forEach((el) => {
-        el.dataset.realText = el.textContent;
-        el.classList.add('skeleton');
-        el.textContent = '••';
+    const ligarPendencias = () => {
+      const caixa = $('#pendencias');
+      const trocar = (foco) => {
+        caixa.innerHTML = pendenciasHtml(pendencias);
+        ligarPendencias();
+        $(foco, caixa)?.focus({ preventScroll: true });
+      };
+      $$('.js-pd-abrir', caixa).forEach((btn) =>
+        btn.addEventListener('click', () => pendencias[Number(btn.dataset.idx)].abrir()),
+      );
+      $$('.js-pd-grupo', caixa).forEach((btn) =>
+        btn.addEventListener('click', () => {
+          state.pendenciaGrupo = btn.dataset.grupo;
+          state.pendenciaTudo = false;
+          trocar(`[data-grupo="${btn.dataset.grupo}"]`);
+        }),
+      );
+      $('.js-pd-tudo', caixa)?.addEventListener('click', () => {
+        state.pendenciaTudo = !state.pendenciaTudo;
+        trocar('.js-pd-tudo');
       });
-      loadAll({ keepPage: true, manual: true });
-    });
-    $('#exportAllBtn')?.addEventListener('click', () => downloadCsv('frota-resumo.csv', dashboardFlatRows()));
-    $('#exportMultasBtn')?.addEventListener('click', () => exportCsv('multas', state.data.multas || []));
-    $('#dashboardSearch')?.addEventListener('input', (ev) => {
-      state.dashboardSearch = ev.target.value;
-      const pos = ev.target.selectionStart || ev.target.value.length;
-      renderDashboard();
-      const input = $('#dashboardSearch');
-      if (input) {
-        input.focus();
-        try {
-          input.setSelectionRange(pos, pos);
-        } catch (e) {}
-      }
-    });
-    $$('.js-go-page').forEach((btn) => btn.addEventListener('click', () => showPage(btn.dataset.page)));
-    $$('.dash-attn-card[data-idx]').forEach((btn) =>
-      btn.addEventListener('click', () => attention[Number(btn.dataset.idx)].onClick()),
-    );
-    $$('.dash-quick-btn').forEach((btn) => btn.addEventListener('click', () => openModal(btn.dataset.key)));
-    $$('.js-dash-vehicle').forEach((btn) => btn.addEventListener('click', () => openHistorico360(btn.dataset.plate)));
-
-    /* Sino de notificações */
-    const notifBtn = $('#dashNotifBtn'),
-      notifMenu = $('#dashNotifMenu');
-    const closeDashMenus = () => {
-      notifMenu?.classList.remove('open');
     };
-    notifBtn?.addEventListener('click', (ev) => {
-      ev.stopPropagation();
-      notifMenu?.classList.toggle('open');
-    });
-    if (!window.__dashMenuOutsideClickBound) {
-      window.__dashMenuOutsideClickBound = true;
-      document.addEventListener('click', () => {
-        $('#dashNotifMenu')?.classList.remove('open');
-      });
-    }
-    $$('.js-dash-notif').forEach((btn) =>
-      btn.addEventListener('click', () => {
-        attention[Number(btn.dataset.idx)].onClick();
-        closeDashMenus();
-      }),
-    );
-
-    clearInterval(DASH_CLOCK_TIMER);
-    DASH_CLOCK_TIMER = setInterval(() => {
-      const clockEl = $('#dashClock');
-      if (!clockEl) {
-        clearInterval(DASH_CLOCK_TIMER);
-        return;
-      }
-      const now = new Date();
-      clockEl.textContent = now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      const dateEl = $('#dashDate');
-      if (dateEl)
-        dateEl.textContent = now.toLocaleDateString('pt-BR', {
-          weekday: 'long',
-          day: '2-digit',
-          month: 'long',
-          year: 'numeric',
-        });
-    }, 1000);
+    ligarPendencias();
+    $$('.js-go-page', $('#pageRoot')).forEach((btn) => btn.addEventListener('click', () => showPage(btn.dataset.page)));
+    $('#refreshBtn').addEventListener('click', () => loadAll({ keepPage: true, manual: true }));
+    $('#exportAllBtn').addEventListener('click', () => downloadCsv('frota-resumo.csv', dashboardFlatRows()));
+    $('#exportMultasBtn').addEventListener('click', () => exportCsv('multas', multas));
+    $$('.js-pn-novo').forEach((btn) => btn.addEventListener('click', () => openModal(btn.dataset.key)));
   }
 
   function daysUntil(date) {
@@ -6974,9 +6911,9 @@
   function dateAlertText(date) {
     const d = daysUntil(date);
     if (d === 9999) return 'Sem validade';
-    if (d < 0) return `Vencido há ${Math.abs(d)} dias`;
+    if (d < 0) return `Vencido há ${Math.abs(d)} ${d === -1 ? 'dia' : 'dias'}`;
     if (d === 0) return 'Vence hoje';
-    return `Vence em ${d} dias`;
+    return `Vence em ${d} ${d === 1 ? 'dia' : 'dias'}`;
   }
   function alertColumn(title, rows, page, titleFn, subFn, cls) {
     return `<div class="alert-col"><h4>${esc(title)} <span class="pill">${rows.length}</span></h4>${rows.length ? rows.map((r) => `<div class="alert-card ${cls || ''}"><button class="go js-go-page" data-page="${page}" type="button">→</button><strong>${titleFn(r)}</strong><small>${subFn(r)}</small></div>`).join('') : `<div class="empty-alert">Sem alertas.</div>`}</div>`;
@@ -6991,10 +6928,6 @@
       }),
     );
     return rows.slice(0, 50);
-  }
-  function dashboardSearchHtml(rows) {
-    if (!rows.length) return `<div class="empty">Nenhum resultado encontrado na pesquisa global.</div>`;
-    return `<div class="table-card"><div class="table-wrap"><table class="data-table"><thead><tr><th>Módulo</th><th>Placa/Nome</th><th>Descrição</th><th>Ação</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(r.modulo)}</td><td>${plate(r.placa || r.carro || '') || esc(r.nome || r.motorista || '-')}</td><td><div class="desc">${esc(r.descricao || r.infracao || r.servico || r.motivo || r.obs || r.auto || '')}</div></td><td><button class="btn compact js-go-page" data-page="${esc(r.key)}" type="button">Abrir</button></td></tr>`).join('')}</tbody></table></div></div>`;
   }
   function dashboardFlatRows() {
     return [
@@ -7012,7 +6945,6 @@
       <section class="module-maintenance">
         <div class="maintenance-icon">${icone('construction')}</div>
         <div>
-          <span class="maintenance-eyebrow">Módulo em manutenção</span>
           <h3>Formulários de Defeito</h3>
           <p>Este módulo foi deixado vazio propositalmente para ser refeito futuramente em uma versão mais estável e organizada.</p>
           <p class="maintenance-note">Nenhum dado antigo foi exibido aqui nesta versão para não misturar formulários importados com manutenções ou com os demais controles.</p>
@@ -7097,12 +7029,25 @@
         ['Sinistros/Avarias', brl(sinistroTotal), 'histórico'],
         ['Total geral', brl(manTotal + multaTotal + sinistroTotal), 'custos consolidados'],
       ])}
-      <div class="grid cards-2">
-        <article class="card"><h3>Manutenções por mês</h3>${barsHtml(rows.slice(0, 8).map((r) => [monthLabel(r.mes), r.manutencoes]))}</article>
-        <article class="card"><h3>Sinistros e avarias por mês</h3>${barsHtml(rows.slice(0, 8).map((r) => [monthLabel(r.mes), r.sinistros]))}</article>
-      </div>
-      <div style="height:14px"></div>
-      <div class="table-card"><div class="table-wrap"><table class="data-table"><thead><tr><th>Mês</th><th>Manutenções</th><th>Multas</th><th>Sinistros/Avarias</th><th>Total</th><th>Trocas de óleo</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${monthLabel(r.mes)}</td><td>${brl(r.manutencoes)}</td><td>${brl(r.multas)}</td><td>${brl(r.sinistros)}</td><td><b>${brl(r.manutencoes + r.multas + r.sinistros)}</b></td><td>${r.oleo}</td></tr>`).join('')}</tbody></table></div></div>
+      <section class="card fin-grafico">
+        <div class="ft-titulo"><h2>Custos por mês, sem combustível</h2><ul class="rg-legenda"><li><i class="cor-manutencao"></i>Manutenção</li><li><i class="cor-multas"></i>Multas</li><li><i class="cor-sinistros"></i>Sinistros e avarias</li></ul></div>
+        ${graficoColunasHtml(
+          rows
+            .slice(0, 12)
+            .reverse()
+            .map((r) => ({
+              rotulo: new Date(`${r.mes}-15T12:00:00`).toLocaleDateString('pt-BR', { month: 'short', year: '2-digit' }).replace('. de ', '/'),
+              dica: `${monthLabel(r.mes)}: manutenção ${brl(r.manutencoes)}, multas ${brl(r.multas)}, sinistros ${brl(r.sinistros)}`,
+              partes: [
+                { valor: r.manutencoes, cor: 'cor-manutencao' },
+                { valor: r.multas, cor: 'cor-multas' },
+                { valor: r.sinistros, cor: 'cor-sinistros' },
+              ],
+            })),
+          'Custos com manutenção, multas e sinistros por mês',
+        )}
+      </section>
+      <div class="table-card"><div class="table-wrap"><table class="data-table"><thead><tr><th>Mês</th><th class="num">Manutenções</th><th class="num">Multas</th><th class="num">Sinistros e avarias</th><th class="num">Total</th><th class="num">Trocas de óleo</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${monthLabel(r.mes)}</td><td class="num">${brl(r.manutencoes)}</td><td class="num">${brl(r.multas)}</td><td class="num">${brl(r.sinistros)}</td><td class="num"><b>${brl(r.manutencoes + r.multas + r.sinistros)}</b></td><td class="num">${r.oleo}</td></tr>`).join('')}</tbody></table></div></div>
     `;
     $('#refreshBtn')?.addEventListener('click', () => loadAll({ keepPage: true, manual: true }));
     $('#financeCsvBtn')?.addEventListener('click', () => downloadCsv('financeiro-resumo.csv', rows));
@@ -7217,7 +7162,6 @@
       <section class="report-shell">
         <div class="report-hero">
           <div>
-            <span class="report-eyebrow">Relatório executivo</span>
             <h3>${esc(cfg.title || 'Relatório')}</h3>
             <p>Selecione módulo e mês para gerar uma visão limpa, com prévia, totais corrigidos e exportação.</p>
           </div>
@@ -7347,8 +7291,6 @@
     ];
   }
   function reportInsightHtml(key, rows) {
-    const cfg = byKey[key] || {};
-    const periodo = reportPeriodLabel();
     const pend = pendingRows(key, rows);
     const last = rows
       .map((r) => r.data || r.data_ultima_troca || r.data_validade || r.validade || r.created_at || '')
@@ -7371,13 +7313,9 @@
         ? `${rows.filter((r) => oilSituationValue(r) === 'vencido').length} troca(s) vencida(s).`
         : key === 'tacografos'
           ? `${rows.filter((r) => daysUntil(r.data_validade || r.validade) <= 30).length} tacógrafo(s) vencidos ou próximos do vencimento.`
-          : `${pend.length} pendência(s) em aberto.`;
-    return `<div class="report-insights">
-      <article class="report-card"><span>Período analisado</span><b>${esc(periodo)}</b><small>${esc(cfg.title || '-')} • ${rows.length} registro${rows.length === 1 ? '' : 's'}</small></article>
-      <article class="report-card"><span>Ponto de atenção</span><b>${esc(criticalText)}</b><small>Usa os mesmos critérios de pendência do menu lateral.</small></article>
-      <article class="report-card"><span>Último lançamento</span><b>${esc(last ? fmtDate(String(last).slice(0, 10)) : '-')}</b><small>Baseado nas datas disponíveis do módulo.</small></article>
-      <article class="report-card"><span>Placas mais citadas</span><b>${topPlacas.length ? esc(topPlacas.map((x) => `${x[0]} (${x[1]})`).join(', ')) : '-'}</b><small>Até 5 placas com mais registros no filtro.</small></article>
-    </div>`;
+          : `${pend.length === 1 ? '1 registro pendente' : `${pend.length} registros pendentes`}.`;
+    const citadas = topPlacas.map(([placa, total]) => `${placa} (${total})`).join(', ');
+    return `<p class="report-resumo">${esc(criticalText)} ${last ? `Último lançamento em ${esc(fmtDate(String(last).slice(0, 10)))}. ` : ''}${citadas ? `Placas com mais registros: ${esc(citadas)}.` : ''}</p>`;
   }
   function reportTotal(rows) {
     const key = state.reportModule;
@@ -7415,7 +7353,7 @@
           ).length,
           'exclusões',
         ],
-        ['Restauráveis', rows.filter((r) => r.dados).length, 'com payload'],
+        ['Restauráveis', rows.filter((r) => r.dados).length, 'com os dados salvos'],
       ])}
       ${rows.length ? `<div class="table-card"><div class="table-wrap"><table class="data-table"><thead><tr><th>Data</th><th>Módulo</th><th>Título</th><th>Tabela</th><th>Ações</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${fmtDate(String(r.deleted_at || r.created_at || '').slice(0, 10))}</td><td>${esc(byKey[r.modulo]?.title || r.modulo)}</td><td>${esc(r.titulo || titleFromTrash(r))}</td><td>${esc(r.tabela_origem || '')}</td><td><div class="row-actions"><button class="icon-btn js-restore" data-id="${esc(r.id)}" type="button">Restaurar</button>${isReadOnly() ? '' : `<button class="icon-btn danger js-purge" data-id="${esc(r.id)}" type="button" title="Excluir definitivamente (apaga também os arquivos)">${icone('trash-2')}</button>`}</div></td></tr>`).join('')}</tbody></table></div></div>` : `<div class="empty">A lixeira está vazia.</div>`}
     `;
@@ -8304,9 +8242,10 @@
     }
     state.modal = { key, id: id || null, row: { ...(row || {}) } };
     const title = id
-      ? `Editar — ${cfg.title}${mergedFromPdf ? ' (campos vazios preenchidos a partir da Notificação de Autuação importada — confira antes de salvar)' : ''}`
-      : `Novo — ${cfg.title}${prefill ? ' (importado da Notificação de Autuação — confira antes de salvar)' : ''}`;
-    $('#modalTitle').textContent = title;
+      ? `Editar: ${cfg.title}${mergedFromPdf ? ' (campos vazios preenchidos a partir da Notificação de Autuação importada — confira antes de salvar)' : ''}`
+      : `Novo: ${cfg.title}${prefill ? ' (importado da Notificação de Autuação — confira antes de salvar)' : ''}`;
+    const botaoNovo = !id && !prefill && state.current === key ? $('#newRecordBtn') : null;
+    $('#modalTitle').textContent = botaoNovo ? botaoNovo.textContent.replace('+', '').trim() : title;
     $('#modalForm').innerHTML = cfg.fields.map((f) => fieldHtml(f, row || {})).join('');
     if (key === 'pontos') bindPointsFineSelector(row || {});
     if (key === 'producao') {
@@ -8315,6 +8254,8 @@
     }
     $('#modalBg').classList.add('open');
     $('#modalBg').setAttribute('aria-hidden', 'false');
+    openModal.origem = document.activeElement;
+    $('#modalForm').querySelector('input:not([type=hidden]), select, textarea')?.focus({ preventScroll: true });
   }
   function fieldHtml(f, row) {
     const [name, label, typeRaw, wide] = f;
@@ -8718,6 +8659,7 @@
     $('#modalBg .modal')?.classList.remove('brat-modal-shell');
     $('#modalBg .modal')?.classList.remove('gerar-doc-modal-shell');
     $('#modalBg').setAttribute('aria-hidden', 'true');
+    openModal.origem?.focus?.({ preventScroll: true });
     $('#modalForm').innerHTML = '';
     const save = $('#modalSave'),
       cancel = $('#modalCancel'),
@@ -10288,7 +10230,7 @@
     const doc = new Ctor({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const pageW = 210,
       pageH = 297;
-    const GOLD = [31, 79, 163];
+    const GOLD = [27, 29, 28];
     const INK = [28, 39, 51];
     const GREEN = [34, 153, 84];
     const generated = new Date().toLocaleString('pt-BR');
@@ -10564,10 +10506,10 @@
     const doc = new Ctor({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const pageW = 210,
       pageH = 297;
-    const GOLD = [31, 79, 163];
+    const GOLD = [27, 29, 28];
     const INK = [28, 39, 51];
     const GREEN = [34, 153, 84];
-    const NAVY = [31, 79, 163];
+    const NAVY = [27, 29, 28];
     const RED = [216, 57, 51];
     const AMBER = [214, 158, 26];
     const PALETTE = [GOLD, NAVY, GREEN, RED, [124, 58, 237], [176, 176, 170]];
@@ -11660,6 +11602,180 @@
       });
     });
   }
+  /* Busca rápida (Ctrl K): telas, veículos, motoristas, ações e registros */
+  function itensDaBusca(texto) {
+    const q = clean(texto);
+    const bate = (...campos) => !q || clean(campos.join(' ')).includes(q);
+    const novos = [
+      ['manutencoes', 'Registrar manutenção'],
+      ['oleo', 'Registrar troca de óleo'],
+      ['multas', 'Cadastrar multa'],
+      ['veiculos', 'Cadastrar veículo'],
+    ];
+    const grupos = [
+      [
+        'Veículos',
+        (q ? state.data.veiculos || [] : [])
+          .filter((v) => bate(v.placa, v.modelo, v.motorista))
+          .slice(0, 6)
+          .map((v) => ({
+            placa: v.placa,
+            nome: v.modelo,
+            nota: nomeProprio(v.motorista),
+            abrir: () => openHistorico360(v.placa),
+          })),
+      ],
+      [
+        'Motoristas',
+        (q ? state.data.motoristas || [] : [])
+          .filter((m) => bate(m.nome, m.cpf, m.cnh))
+          .slice(0, 4)
+          .map((m) => ({
+            nome: nomeProprio(m.nome),
+            nota: `CNH ${m.cnh || 'não informada'}`,
+            abrir: () => goPageFiltered('motoristas', { search: m.nome }),
+          })),
+      ],
+      [
+        'Ações',
+        isReadOnly()
+          ? []
+          : novos
+              .filter(([, nome]) => bate(nome))
+              .map(([chave, nome]) => ({ nome, nota: '', abrir: () => openModal(chave) })),
+      ],
+      [
+        'Telas',
+        NAV_GROUPS.flatMap((g) => g.keys.map((k) => [g.title, byKey[k]]))
+          .filter(([grupo, m]) => m && bate(m.title, grupo))
+          .map(([grupo, m]) => ({ nome: m.title, nota: grupo, abrir: () => showPage(m.key) })),
+      ],
+      [
+        'Registros',
+        (q.length > 2 ? dashboardSearchRows(texto) : [])
+          .filter((r) => !['veiculos', 'motoristas'].includes(r.key))
+          .slice(0, 6)
+          .map((r) => ({
+            placa: r.placa || r.carro,
+            nome: r.servico || r.infracao || r.descricao || r.motivo || r.obs || r.modulo,
+            nota: r.modulo,
+            abrir: () => goPageFiltered(r.key, { search: texto }),
+          })),
+      ],
+    ];
+    return grupos.filter(([, itens]) => itens.length);
+  }
+
+  function ligarBuscaRapida() {
+    const janela = $('#buscaRapida');
+    const campo = $('#buscaCampo');
+    const lista = $('#buscaLista');
+    let itens = [];
+    let atual = 0;
+    const marcar = (indice) => {
+      atual = (indice + itens.length) % (itens.length || 1);
+      $$('[role="option"]', lista).forEach((el, i) => el.setAttribute('aria-selected', String(i === atual)));
+      const el = $(`#busca-${atual}`);
+      if (el) campo.setAttribute('aria-activedescendant', el.id);
+      else campo.removeAttribute('aria-activedescendant');
+      el?.scrollIntoView({ block: 'nearest' });
+    };
+    const desenhar = () => {
+      const grupos = itensDaBusca(campo.value.trim());
+      itens = grupos.flatMap(([, linhas]) => linhas);
+      let i = 0;
+      lista.innerHTML =
+        grupos
+          .map(
+            ([titulo, linhas]) =>
+              `<div role="group" aria-label="${titulo}"><h3>${titulo}</h3>${linhas
+                .map(
+                  (l) =>
+                    `<div role="option" id="busca-${i}" data-i="${i++}">${l.placa ? `<span class="plate">${esc(l.placa)}</span>` : ''}<b>${esc(l.nome || '')}</b><small>${esc(l.nota || '')}</small></div>`,
+                )
+                .join('')}</div>`,
+          )
+          .join('') || '<p>Nada encontrado. Tente a placa, o nome do motorista ou o número do auto.</p>';
+      marcar(0);
+    };
+    const abrir = () => {
+      if (janela.open || !state.user) return;
+      campo.value = '';
+      desenhar();
+      janela.showModal();
+    };
+    const escolher = (indice) => {
+      const item = itens[indice];
+      if (!item) return;
+      janela.close();
+      item.abrir();
+    };
+    $('#buscaBtn').addEventListener('click', abrir);
+    campo.addEventListener('input', desenhar);
+    campo.addEventListener('keydown', (ev) => {
+      const passo = { ArrowDown: 1, ArrowUp: -1 }[ev.key];
+      if (passo) {
+        ev.preventDefault();
+        marcar(atual + passo);
+      }
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        escolher(atual);
+      }
+    });
+    lista.addEventListener('click', (ev) => {
+      const linha = ev.target.closest('[data-i]');
+      if (linha) escolher(Number(linha.dataset.i));
+    });
+    lista.addEventListener('pointermove', (ev) => {
+      const linha = ev.target.closest('[data-i]');
+      if (linha && Number(linha.dataset.i) !== atual) marcar(Number(linha.dataset.i));
+    });
+    janela.addEventListener('click', (ev) => {
+      if (ev.target === janela) janela.close();
+    });
+    document.addEventListener('keydown', (ev) => {
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k') {
+        ev.preventDefault();
+        abrir();
+      }
+    });
+  }
+
+  // No celular cada linha de tabela vira um bloco; o rótulo vem do cabeçalho
+  function rotularTabelas() {
+    $$('#pageRoot .data-table:not(.tr-lista)').forEach((tabela) => {
+      const titulos = $$('thead th', tabela).map((th) => th.textContent.trim());
+      if (!titulos.length || tabela.classList.contains('em-blocos')) return;
+      tabela.classList.add('em-blocos');
+      $$('tbody tr', tabela).forEach((linha) =>
+        [...linha.cells].forEach((celula, i) => {
+          if (celula.colSpan === 1) celula.dataset.rotulo = titulos[i] || '';
+        }),
+      );
+    });
+  }
+
+  // Uma dica só para os gráficos
+  function ligarDicas() {
+    const dica = $('#dica');
+    document.addEventListener('pointerover', (ev) => {
+      const alvo = ev.target.closest?.('[data-dica]');
+      if (!alvo) {
+        dica.classList.remove('visivel');
+        return;
+      }
+      dica.textContent = alvo.dataset.dica;
+      const caixa = (alvo.querySelector('.gc-pilha') || alvo).getBoundingClientRect();
+      const meio = dica.offsetWidth / 2 + 8;
+      const x = Math.min(Math.max(caixa.left + caixa.width / 2, meio), window.innerWidth - meio);
+      dica.style.left = `${x}px`;
+      dica.style.top = `${Math.max(caixa.top - 8, dica.offsetHeight + 8)}px`;
+      dica.classList.add('visivel');
+    });
+    document.addEventListener('scroll', () => dica.classList.remove('visivel'), { passive: true });
+  }
+
   function setupUi() {
     setupSysModal();
     $('#modalClose')?.addEventListener('click', closeModal);
@@ -11676,11 +11792,13 @@
     $('#sinistroModalBg')?.addEventListener('click', (ev) => {
       if (ev.target.id === 'sinistroModalBg') closeSinistroModal();
     });
-    $('#collapseBtn')?.addEventListener('click', () => {
-      document.body.classList.toggle('is-collapsed');
-      const btn = $('#collapseBtn');
-      if (btn) btn.textContent = document.body.classList.contains('is-collapsed') ? '☰' : '☰ Recolher menu';
+    $('#menuBtn')?.addEventListener('click', (ev) => {
+      const aberta = $('#sidebar').classList.toggle('aberta');
+      ev.currentTarget.setAttribute('aria-expanded', String(aberta));
     });
+    ligarBuscaRapida();
+    ligarDicas();
+    new MutationObserver(rotularTabelas).observe($('#pageRoot'), { childList: true, subtree: true });
     document.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape' && $('#modalBg')?.classList.contains('open')) closeModal();
     });
@@ -12032,89 +12150,9 @@
       panel = $('#assistantPanel'),
       form = $('#assistantForm'),
       input = $('#assistantInput');
-    const widget = $('#assistantWidget');
     if (!fab || fab.dataset.bound) return;
     fab.dataset.bound = '1';
 
-    // Permite reposicionar o botão do assistente com arrastar e soltar.
-    // A posição fica salva no navegador para continuar no mesmo lugar depois.
-    if (widget) {
-      const saved = localStorage.getItem('frota_assistant_position');
-      if (saved) {
-        try {
-          const pos = JSON.parse(saved);
-          if (Number.isFinite(pos.left) && Number.isFinite(pos.top)) {
-            widget.style.left = `${pos.left}px`;
-            widget.style.top = `${pos.top}px`;
-            widget.style.right = 'auto';
-            widget.style.bottom = 'auto';
-          }
-        } catch (e) {
-          /* posição inválida: mantém a posição padrão */
-        }
-      }
-
-      let dragging = false;
-      let moved = false;
-      let startX = 0,
-        startY = 0,
-        startLeft = 0,
-        startTop = 0;
-
-      fab.addEventListener('pointerdown', (ev) => {
-        if (ev.button !== 0) return;
-        const rect = widget.getBoundingClientRect();
-        dragging = true;
-        moved = false;
-        startX = ev.clientX;
-        startY = ev.clientY;
-        startLeft = rect.left;
-        startTop = rect.top;
-        fab.setPointerCapture?.(ev.pointerId);
-        widget.classList.add('assistant-dragging');
-      });
-
-      fab.addEventListener('pointermove', (ev) => {
-        if (!dragging) return;
-        const dx = ev.clientX - startX;
-        const dy = ev.clientY - startY;
-        if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
-
-        const margin = 8;
-        const maxLeft = Math.max(margin, window.innerWidth - widget.offsetWidth - margin);
-        const maxTop = Math.max(margin, window.innerHeight - fab.offsetHeight - margin);
-        const left = Math.min(Math.max(margin, startLeft + dx), maxLeft);
-        const top = Math.min(Math.max(margin, startTop + dy), maxTop);
-
-        widget.style.left = `${left}px`;
-        widget.style.top = `${top}px`;
-        widget.style.right = 'auto';
-        widget.style.bottom = 'auto';
-      });
-
-      const stopDrag = (ev) => {
-        if (!dragging) return;
-        dragging = false;
-        widget.classList.remove('assistant-dragging');
-        if (moved) {
-          const rect = widget.getBoundingClientRect();
-          localStorage.setItem(
-            'frota_assistant_position',
-            JSON.stringify({
-              left: Math.round(rect.left),
-              top: Math.round(rect.top),
-            }),
-          );
-          // Impede que o arraste também seja interpretado como clique.
-          fab.dataset.dragged = '1';
-          setTimeout(() => {
-            delete fab.dataset.dragged;
-          }, 0);
-        }
-      };
-      fab.addEventListener('pointerup', stopDrag);
-      fab.addEventListener('pointercancel', stopDrag);
-    }
     const chips = $('#assistantSuggestions');
     if (chips)
       chips.innerHTML = ASSISTANT_SUGGESTIONS.map(
@@ -12122,7 +12160,6 @@
       ).join('');
     $$('.assistant-chip', chips).forEach((btn) => btn.addEventListener('click', () => assistantAsk(btn.textContent)));
     fab.addEventListener('click', () => {
-      if (fab.dataset.dragged === '1') return;
       panel.classList.toggle('open');
       if (panel.classList.contains('open') && !state.assistantGreeted) {
         state.assistantGreeted = true;
@@ -12485,5 +12522,5 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
   else boot();
 
-  window.FrotaStable = { loadAll, showPage, state };
+  window.FrotaStable = { loadAll, showPage, state, juntarAcoes };
 })();

@@ -15,7 +15,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 18px;
-  background: #fff;
+  background: var(--folha);
   border: 1px solid var(--line2, var(--line));
   border-radius: 6px;
   padding: 20px 22px;
@@ -47,7 +47,7 @@
 .rel-hero-side strong {
   display: block;
   font-size: 16px;
-  color: var(--yellow2, #7d5200);
+  color: var(--yellow2, var(--perto));
 }
 .rel-hero-side span {
   display: block;
@@ -62,7 +62,7 @@
   flex-wrap: wrap;
 }
 .rel-filters select {
-  background: #fff;
+  background: var(--folha);
   border: 1px solid var(--line2, var(--line));
   color: var(--text, var(--text));
   border-radius: 9px;
@@ -94,7 +94,7 @@
 .rel-kpi {
   position: relative;
   overflow: hidden;
-  background: #fff;
+  background: var(--folha);
   border: 1px solid var(--line2, var(--line));
   border-top: 4px solid var(--accent, #1f4fa3);
   border-radius: 6px;
@@ -120,7 +120,7 @@
   font-weight: 700;
   line-height: 1.05;
   letter-spacing: -0.02em;
-  color: var(--accent-text, #7d5200);
+  color: var(--accent-text, var(--perto));
   overflow-wrap: anywhere;
 }
 .rel-kpi .rel-kpi-sub {
@@ -138,11 +138,11 @@
 }
 .rel-kpi .rel-kpi-trend.up {
   background: rgba(197, 53, 43, 0.18);
-  color: #a3241c;
+  color: var(--vencido);
 }
 .rel-kpi .rel-kpi-trend.down {
   background: rgba(35, 144, 90, 0.16);
-  color: #17683f;
+  color: var(--em-dia);
 }
 .rel-kpi.accent-yellow {
   --accent: #d98a00;
@@ -248,12 +248,12 @@
 }
 .rel-bar-top b {
   font-weight: 700;
-  color: var(--yellow2, #7d5200);
+  color: var(--yellow2, var(--perto));
 }
 .rel-bar-track {
   height: 9px;
   border-radius: 999px;
-  background: #fff;
+  background: var(--folha);
   overflow: hidden;
 }
 .rel-bar-track i {
@@ -276,7 +276,7 @@
   grid-template-columns: 70px 1fr;
   gap: 10px;
   align-items: center;
-  background: #fff;
+  background: var(--folha);
   border: 1px solid var(--line2, var(--line));
   border-radius: 6px;
   padding: 9px 12px;
@@ -290,15 +290,15 @@
 }
 .rel-risk-level.high {
   background: rgba(197, 53, 43, 0.18);
-  color: #a3241c;
+  color: var(--vencido);
 }
 .rel-risk-level.mid {
   background: rgba(217, 138, 0, 0.18);
-  color: #7d5200;
+  color: var(--perto);
 }
 .rel-risk-level.low {
   background: rgba(35, 121, 171, 0.16);
-  color: #15608a;
+  color: var(--muted);
 }
 .rel-risk b {
   display: block;
@@ -318,7 +318,7 @@
   gap: 10px;
 }
 .rel-director-summary div {
-  background: #fff;
+  background: var(--folha);
   border: 1px solid var(--line2, var(--line));
   border-radius: 6px;
   padding: 10px 12px;
@@ -336,7 +336,7 @@
   font-size: 19px;
   font-weight: 700;
   margin-top: 4px;
-  color: var(--yellow2, #7d5200);
+  color: var(--yellow2, var(--perto));
 }
 
 /* tabela de lançamentos (agora visível também em tela) */
@@ -353,8 +353,8 @@
   font-size: 13px;
 }
 .rel-entries-table th {
-  background: #f3f6f8;
-  color: #7d5200;
+  background: var(--afundado);
+  color: var(--perto);
   font-size: 12.5px;
   text-transform: none;
   letter-spacing: 0;
@@ -363,7 +363,7 @@
 }
 .rel-entries-table td.rel-value {
   font-weight: 700;
-  color: #7d5200;
+  color: var(--perto);
   text-align: right;
   white-space: nowrap;
 }
@@ -379,15 +379,15 @@
 }
 .rel-status-pill.paid {
   background: rgba(35, 144, 90, 0.14);
-  color: #17683f;
+  color: var(--em-dia);
 }
 .rel-status-pill.pending {
   background: rgba(217, 138, 0, 0.16);
-  color: #7d5200;
+  color: var(--perto);
 }
 .rel-status-pill.open {
   background: rgba(35, 121, 171, 0.14);
-  color: #15608a;
+  color: var(--muted);
 }
 
 .rel-clean-note {
@@ -424,7 +424,7 @@
 .sev-summary-card {
   border-radius: 6px;
   padding: 14px 16px;
-  background: #fff;
+  background: var(--folha);
   border: 1px solid var(--line2, var(--line));
   border-left: 4px solid var(--accent, var(--line2));
 }
@@ -446,19 +446,19 @@
   --accent: #c5352b;
 }
 .sev-summary-card.sev-red strong {
-  color: #a3241c;
+  color: var(--vencido);
 }
 .sev-summary-card.sev-amber {
   --accent: #d98a00;
 }
 .sev-summary-card.sev-amber strong {
-  color: #7d5200;
+  color: var(--perto);
 }
 .sev-summary-card.sev-green {
   --accent: #23905a;
 }
 .sev-summary-card.sev-green strong {
-  color: #17683f;
+  color: var(--em-dia);
 }
 .sev-summary-card.sev-gray {
   --accent: #1f4fa3;
@@ -492,15 +492,15 @@
 }
 .sev-pill.sev-red {
   background: rgba(197, 53, 43, 0.15);
-  color: #a3241c;
+  color: var(--vencido);
 }
 .sev-pill.sev-amber {
   background: rgba(217, 138, 0, 0.16);
-  color: #7d5200;
+  color: var(--perto);
 }
 .sev-pill.sev-green {
   background: rgba(35, 144, 90, 0.14);
-  color: #17683f;
+  color: var(--em-dia);
 }
 .sev-pill.sev-gray {
   background: rgba(31, 79, 163, 0.14);

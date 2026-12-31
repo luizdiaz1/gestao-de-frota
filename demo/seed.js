@@ -21,15 +21,15 @@ window.DEMO_FILE_URL = function (bucket, path) {
 (function () {
   var D = window.DemoData;
   var MODELOS = [
-    ['VW Delivery 9.170', 2021],
-    ['VW Delivery 11.180', 2022],
-    ['Mercedes-Benz Accelo 1016', 2020],
+    ['Iveco Tector 9-190', 2021],
+    ['VW Constellation 14.190', 2022],
+    ['Mercedes-Benz Atego 1419', 2020],
     ['Ford Cargo 1119', 2019],
     ['Iveco Tector 11-190', 2022],
     ['VW Constellation 24.280', 2021],
     ['Mercedes-Benz Atego 1719', 2023],
   ];
-  var KML = { '9.170': 6.1, '11.180': 5.6, 1016: 5.9, 1119: 5.2, '11-190': 5.4, '24.280': 3.6, 1719: 4.4 };
+  var KML = { '9-190': 6.1, '14.190': 5.6, 1419: 5.9, 1119: 5.2, '11-190': 5.4, '24.280': 3.6, 1719: 4.4 };
   function grupo(m) {
     var x = String(m).match(/\d{1,2}[.-]\d{2,3}|\d{3,4}/);
     return x ? x[0] : m;
@@ -122,7 +122,7 @@ window.DEMO_FILE_URL = function (bucket, path) {
       var st = m === 20 ? 'inativo' : 'ativo';
       motoristas.push({
         id: m + 1,
-        nome: D.person().toUpperCase(),
+        nome: D.person(),
         cpf: D.cpfFake(),
         cnh: '000' + D.int(10000000, 99999999),
         categoria: m % 3 === 0 ? 'E' : 'D',
@@ -657,6 +657,10 @@ window.DEMO_FILE_URL = function (bucket, path) {
           abast.push(ar);
         }
       }
+    });
+    // o caminhão na oficina não abastece enquanto espera a peça
+    abast = abast.filter(function (a) {
+      return a.placa !== trucks[4].placa || a.data_evento < D.iso(D.dateOffset(-9));
     });
     var sincs = [0, 1, 2, 3].map(function (i) {
       var x = new Date(Date.now() - (i * 6 + 2) * 3600000);

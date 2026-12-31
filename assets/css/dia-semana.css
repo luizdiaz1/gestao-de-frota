@@ -19,7 +19,7 @@
 .wd-day,
 .wd-nav {
   border: 1px solid var(--line2, var(--line));
-  background: #fff;
+  background: var(--folha);
   color: var(--text, var(--text));
   border-radius: 9px;
   cursor: pointer;
@@ -64,7 +64,7 @@
   text-transform: none;
   padding: 1px 6px;
   border-radius: 999px;
-  background: #fff;
+  background: var(--folha);
   border: 1px solid var(--line2, var(--line));
   color: var(--muted, var(--muted));
 }
@@ -91,7 +91,7 @@
 .wd-nav:hover {
   color: var(--text, var(--text));
   border-color: var(--line2, var(--line));
-  background: #fff;
+  background: var(--folha);
 }
 .wd-foot {
   display: flex;
@@ -130,13 +130,13 @@
   text-underline-offset: 3px;
 }
 .wd-link:hover {
-  color: var(--yellow2, #7d5200);
+  color: var(--yellow2, var(--perto));
 }
 .wd-date-slot .wd-date-label {
   max-width: 260px;
 }
 .wd-warn {
-  color: #a3241c;
+  color: var(--vencido);
   font-weight: 700;
 }
 @media (max-width: 560px) {
@@ -172,7 +172,7 @@
   min-width: 84px;
   padding: 10px 14px;
   border: 1px solid var(--line2, var(--line));
-  background: #fff;
+  background: var(--folha);
   color: var(--text, var(--text));
   border-radius: 9px;
   font: inherit;
